@@ -42,13 +42,25 @@ class BootScene extends Phaser.Scene {
         this.load.audio('sfx_win', 'assets/sfx_win.mp3');
         this.load.audio('sfx_lose', 'assets/lose.mp3'); 
         
+                // Load the original power sound
         chars.forEach(c => this.load.audio(`${c}_power`, `assets/${c}_power.mp3`));
+        
+        // Load up to 3 variations for each character (change 3 if you have more)
+        const maxVariations = 3; 
+        chars.forEach(c => {
+            for (let i = 1; i <= maxVariations; i++) {
+                this.load.audio(`${c}_power_${i}`, `assets/${c}_power_${i}.mp3`);
+            }
+        });
 
-        this.load.on('loaderror', (file) => {
-            const g = this.make.graphics({x:0, y:0, add:false});
-            g.fillStyle(0x4f46e5, 1); g.fillRect(0, 0, 100, 200);
-            g.lineStyle(4, 0xffffff, 1); g.strokeRect(0, 0, 100, 200);
-            g.generateTexture(file.key, 100, 200);
+                this.load.on('loaderror', (file) => {
+            // Only generate a placeholder texture if the missing file is an image
+            if (file.type === 'image') { 
+                const g = this.make.graphics({x:0, y:0, add:false});
+                g.fillStyle(0x4f46e5, 1); g.fillRect(0, 0, 100, 200);
+                g.lineStyle(4, 0xffffff, 1); g.strokeRect(0, 0, 100, 200);
+                g.generateTexture(file.key, 100, 200);
+            }
         });
     }
     create() { this.scene.start('MainMenu'); }
@@ -687,9 +699,22 @@ class GameScene extends Phaser.Scene {
         }
     }
 
-    useSpecial(character, isPlayer) {
-        let powerSfxKey = character + '_power';
-        if (!this.sound.mute && this.cache.audio.exists(powerSfxKey)) this.sound.play(powerSfxKey, { volume: 0.8 });
+        useSpecial(character, isPlayer) {
+        let maxVariations = 3; // Make sure this matches the number in BootScene
+        let randomIndex = Phaser.Math.Between(1, maxVariations);
+        
+        // 1. Try to play the random variation first
+        let powerSfxKey = `${character}_power_${randomIndex}`;
+        
+        // 2. If that random variation doesn't exist (e.g., you only saved 2 files), fall back to the original
+        if (!this.cache.audio.exists(powerSfxKey)) {
+            powerSfxKey = `${character}_power`;
+        }
+
+        // 3. Play the sound!
+        if (!this.sound.mute && this.cache.audio.exists(powerSfxKey)) {
+            this.sound.play(powerSfxKey, { volume: 0.8 });
+        }
 
         let targetHealth = isPlayer ? 'enemyHealth' : 'playerHealth';
         let targetSprite = isPlayer ? this.enemy : this.player;
