@@ -743,7 +743,7 @@ class GameScene extends Phaser.Scene {
     animateCodeRain(target) { target.setTint(0x00ff00); for(let i=0; i<6; i++) { let symbols = ['</>', '{}', 'AI', '0101', '&&']; let codeText = symbols[Phaser.Math.Between(0, symbols.length - 1)]; let codeSprite = this.add.text(target.x + Phaser.Math.Between(-60, 60), target.y - Phaser.Math.Between(50, 150), codeText, { fontSize: '28px', fill: '#00ff00', fontStyle: 'bold', stroke: '#000', strokeThickness: 2 }).setOrigin(0.5); this.tweens.add({ targets: codeSprite, y: codeSprite.y + 200, alpha: 0, duration: 800, delay: i * 100, onComplete: () => codeSprite.destroy() }); } let blast = this.add.circle(target.x, target.y, 30, 0x00ff00, 0.6); this.tweens.add({ targets: blast, scale: 4, alpha: 0, duration: 500, onComplete: () => blast.destroy() }); setTimeout(() => target.clearTint(), 600); }
     showFloatingText(text, sprite) { let txt = this.add.text(sprite.x, sprite.y - 100, text, { fontSize: '36px', fill: '#f1c40f', fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5); this.tweens.add({ targets: txt, y: sprite.y - 200, alpha: 0, duration: 1200, onComplete: () => txt.destroy() }); }
 
-    endGame(winner) {
+      endGame(winner) {
         this.isGameOver = true; 
         this.player.setVelocityX(0); this.enemy.setVelocityX(0);
         if (this.syncTimer) this.syncTimer.remove(); 
@@ -755,18 +755,11 @@ class GameScene extends Phaser.Scene {
         let modeKey = (this.gameMode === 'online') ? 'online' : 'ai';
         let collectionName = (modeKey === 'online') ? 'leaderboard_online' : 'leaderboard_ai';
         
-        // Use .set with merge: true to create the doc if it doesn't exist, or update it if it does
         db.collection(collectionName).doc(winnerName).set({
             wins: firebase.firestore.FieldValue.increment(1)
         }, { merge: true })
-        .then(() => {
-            console.log(`✅ ${winnerName}'s win in ${modeKey} saved to Firebase!`);
-        })
-        .catch((error) => {
-            console.error("❌ Error saving win to Firebase: ", error);
-        });
-
-        // ==========================================
+        .then(() => { console.log(`✅ ${winnerName}'s win saved!`); })
+        .catch((error) => { console.error("❌ Error: ", error); });
 
         try { if (this.fightMusic) this.fightMusic.stop(); } catch (e) {}
         try {
@@ -776,25 +769,105 @@ class GameScene extends Phaser.Scene {
             }
         } catch (e) {}
 
-        const winTexts = { 'aadhil': "Aadhil wins! The ESP32 short-circuited the competition.", 'muthalib': "Muthalib wins! Was there any doubt? (Spoiler: No).", 'adhya': "Adhya wins... *yawn*... wake me up when there's a real challenge.", 'shifana': "Shifana wins! Say cheese! 📸 That's going viral.", 'abhinanda': "Abhinanda wins! She literally talked the opponent to defeat.", 'aadhiljunise': "Aadhil Junise wins! Code compiled successfully with 0 errors. GG!" };
-        const loseTexts = { 'aadhil': "Aadhil lost because he spent the whole fight debugging the hitbox.", 'muthalib': "Muthalib lost, but his confidence remains at 100%.", 'adhya': "Adhya fell asleep and forgot to block. Zzz...", 'shifana': "Shifana lost, but she got a great shot of the punch that KO'd her.", 'abhinanda': "Abhinanda lost, but she is still talking...", 'aadhiljunise': "Aadhil Junise lost. Time to check the stack trace and push a hotfix..." };
+        // ==========================================
+        // RANDOM FUNNY TEXTS DICTIONARY
+        // ==========================================
+        const winTexts = {
+            'aadhil': [
+                "Aadhil wins! The ESP32 short-circuited the competition.",
+                "Aadhil wins! Flawless victory, no debounce needed.",
+                "Aadhil Rahman wins! Finally, a 'yes' after 99 rejections!",
+                "Aadhil Rahman wins! His proposal for a rematch was actually accepted this time.",
+                "Aadhil Rahman wins! He fought like a man who just got rejected and has nothing to lose."
+            ],
+            'muthalib': [
+                "Muthalib wins! Was there any doubt? (Spoiler: No).",
+                "Muthalib wins! The confidence alone was enough to KO you.",
+                "Muthalib wins! He didn't even need to try, he just showed up."
+            ],
+            'adhya': [
+                "Adhya wins... *yawn*... wake me up when there's a real challenge.",
+                "Adhya wins! She slept through the fight and STILL won.",
+                "Adhya wins! Rock-paper-scissors, but she just used a pillow."
+            ],
+            'shifana': [
+                "Shifana wins! Say cheese! 📸 That's going viral.",
+                "Shifana wins! Got a perfect 4K shot of your defeat.",
+                "Shifana wins! Her flash was brighter than your future."
+            ],
+            'abhinanda': [
+                "Abhinanda wins! She literally talked the opponent to defeat.",
+                "Abhinanda wins! Trash talk level: Infinite.",
+                "Abhinanda wins! You lost just to make her stop talking."
+            ],
+            'aadhiljunise': [
+                "Aadhil Junise wins! Code compiled successfully with 0 errors. GG!",
+                "Aadhil Junise wins! Pushed the update to production and broke your face.",
+                "Aadhil Junise wins! 3D physics engine > your basic hitboxes."
+            ]
+        };
+
+        const loseTexts = {
+            'aadhil': [
+                "Aadhil lost because he spent the whole fight debugging the hitbox.",
+                "Aadhil lost. Error 404: Defense not found.",
+                "Aadhil Rahman lost... just like his 15th proposal. Time for the 16th!",
+                "Aadhil Rahman lost. He got friend-zoned by the hitboxes.",
+                "Aadhil Rahman lost. She said 'let's just be friends' to his health bar."
+            ],
+            'muthalib': [
+                "Muthalib lost, but his confidence remains at 100%.",
+                "Muthalib lost. He said 'I was just testing your strength, bro'.",
+                "Muthalib lost. The aura was there, but the skill was lagging."
+            ],
+            'adhya': [
+                "Adhya fell asleep and forgot to block. Zzz...",
+                "Adhya lost. She was dreaming about a better opponent.",
+                "Adhya lost. The sandman was her real enemy."
+            ],
+            'shifana': [
+                "Shifana lost, but she got a great shot of the punch that KO'd her.",
+                "Shifana lost. Memory card full, couldn't save her health.",
+                "Shifana lost. The camera added 10 pounds but took away 50 HP."
+            ],
+            'abhinanda': [
+                "Abhinanda lost, but she is still talking...",
+                "Abhinanda lost. Even her trash talk couldn't save her.",
+                "Abhinanda lost. The opponent just muted her."
+            ],
+            'aadhiljunise': [
+                "Aadhil Junise lost. Time to check the stack trace and push a hotfix...",
+                "Aadhil Junise lost. Forgot to save before starting the fight.",
+                "Aadhil Junise lost. The code was spaghetti, and so was his defense."
+            ]
+        };
+
+        // Helper function to pick a random text
+        const getRandomText = (char, isWin) => {
+            let dict = isWin ? winTexts : loseTexts;
+            if (dict[char]) {
+                return dict[char][Math.floor(Math.random() * dict[char].length)];
+            }
+            return isWin ? `${char.toUpperCase()} WINS!` : `${char.toUpperCase()} LOSES!`;
+        };
 
         let mainText = winner === 'PLAYER' ? `${this.p1Name.toUpperCase()} WINS!` : `${this.p2Name.toUpperCase()} WINS!`;
-        let funnyText = winner === 'PLAYER' ? winTexts[this.p1Name] : winTexts[this.p2Name];
-        let loserText = winner === 'PLAYER' ? loseTexts[this.p2Name] : loseTexts[this.p1Name];
+        let funnyText = winner === 'PLAYER' ? getRandomText(this.p1Name, true) : getRandomText(this.p2Name, true);
+        let loserText = winner === 'PLAYER' ? getRandomText(this.p2Name, false) : getRandomText(this.p1Name, false);
         
         this.add.rectangle(512, 288, 1024, 576, 0x000000, 0.85); 
         this.add.text(512, 150, mainText, { fontSize: '64px', fill: '#f1c40f', fontStyle: 'bold' }).setOrigin(0.5);
-        this.add.text(512, 230, funnyText, { fontSize: '24px', fill: '#2ecc71', fontStyle: 'italic', wordWrap: { width: 800 } }).setOrigin(0.5);
-        this.add.text(512, 280, loserText, { fontSize: '20px', fill: '#e74c3c', wordWrap: { width: 800 } }).setOrigin(0.5);
         
-        let replayBtn = this.add.text(512, 380, 'REPLAY', { fontSize: '32px', fill: '#fff', backgroundColor: '#2ecc71', padding: { x: 20, y: 10 } }).setOrigin(0.5).setInteractive();
+        this.add.text(512, 240, funnyText, { fontSize: '24px', fill: '#2ecc71', fontStyle: 'italic', wordWrap: { width: 800 }, align: 'center' }).setOrigin(0.5);
+        this.add.text(512, 300, loserText, { fontSize: '20px', fill: '#e74c3c', wordWrap: { width: 800 }, align: 'center' }).setOrigin(0.5);
+        
+        let replayBtn = this.add.text(512, 400, 'REPLAY', { fontSize: '32px', fill: '#fff', backgroundColor: '#2ecc71', padding: { x: 20, y: 10 } }).setOrigin(0.5).setInteractive();
         replayBtn.on('pointerdown', () => { 
             this.sound.stopByKey('sfx_win'); this.sound.stopByKey('sfx_lose');
             this.scene.restart({ p1: this.p1Name, p2: this.p2Name, diff: this.difficulty, mode: this.gameMode }); 
         });
         
-        let exitBtn = this.add.text(512, 460, 'CHANGE CHARACTERS', { fontSize: '24px', fill: '#fff', backgroundColor: '#e74c3c', padding: { x: 15, y: 10 } }).setOrigin(0.5).setInteractive();
+        let exitBtn = this.add.text(512, 480, 'CHANGE CHARACTERS', { fontSize: '24px', fill: '#fff', backgroundColor: '#e74c3c', padding: { x: 15, y: 10 } }).setOrigin(0.5).setInteractive();
         exitBtn.on('pointerdown', () => { 
             this.sound.stopByKey('sfx_win'); this.sound.stopByKey('sfx_lose');
             if (this.cache.audio.exists('bgm_menu')) {
