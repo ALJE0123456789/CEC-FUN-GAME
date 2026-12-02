@@ -513,6 +513,8 @@ class GameScene extends Phaser.Scene {
         this.punchKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.J);
         this.kickKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.K);
         this.specialKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.F);
+        this.blockKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S);
+        this.btnBlockPressed = false;
 
         this.createTouchButton(100, 480, '◀', 0x95a5a6, () => { this.btnLeftPressed = true; }, () => { this.btnLeftPressed = false; });
         this.createTouchButton(220, 480, '▶', 0x95a5a6, () => { this.btnRightPressed = true; }, () => { this.btnRightPressed = false; });
@@ -520,6 +522,7 @@ class GameScene extends Phaser.Scene {
         this.createTouchButton(850, 480, 'PUNCH', 0xe74c3c, () => this.doLocalAttack('punch'), () => {});
         this.createTouchButton(700, 480, 'KICK', 0x3498db, () => this.doLocalAttack('kick'), () => {});
         this.createTouchButton(550, 480, 'SPECIAL', 0xf1c40f, () => this.doLocalSpecial(), () => {});
+        this.createTouchButton(850, 380, 'BLOCK', 0x9b59b6, () => { this.btnBlockPressed = true; }, () => { this.btnBlockPressed = false; });
 
         // NETWORK SYNC
         if (this.gameMode === 'online' && conn) {
@@ -606,9 +609,18 @@ class GameScene extends Phaser.Scene {
         if (this.isGameOver || this.isPaused) return;
 
         if (this.gameMode === 'ai' || (this.gameMode === 'online' && isHost)) {
-            if (this.cursors.left.isDown || this.keyA.isDown || this.btnLeftPressed) { this.player.setVelocityX(-250); } 
-            else if (this.cursors.right.isDown || this.keyD.isDown || this.btnRightPressed) { this.player.setVelocityX(250); } 
-            else { this.player.setVelocityX(0); }
+                        // Check if blocking
+            this.isBlocking = (this.blockKey.isDown || this.cursors.down.isDown || this.btnBlockPressed);
+
+            if (this.isBlocking) {
+                this.player.setVelocityX(0); // Can't move while blocking
+                this.player.setTint(0x9b59b6); // Purple tint to show block
+            } else {
+                this.player.clearTint();
+                if (this.cursors.left.isDown || this.keyA.isDown || this.btnLeftPressed) { this.player.setVelocityX(-250); } 
+                else if (this.cursors.right.isDown || this.keyD.isDown || this.btnRightPressed) { this.player.setVelocityX(250); } 
+                else { this.player.setVelocityX(0); }
+            }
 
             if ((this.cursors.up.isDown || this.keyW.isDown || this.btnJumpPressed) && this.player.body.touching.down) {
                 this.player.setVelocityY(-600); this.btnJumpPressed = false;
@@ -619,9 +631,18 @@ class GameScene extends Phaser.Scene {
             if (Phaser.Input.Keyboard.JustDown(this.specialKey)) this.doLocalSpecial();
         } 
         else if (this.gameMode === 'online' && !isHost) {
-            if (this.cursors.left.isDown || this.keyA.isDown || this.btnLeftPressed) { this.enemy.setVelocityX(-250); } 
-            else if (this.cursors.right.isDown || this.keyD.isDown || this.btnRightPressed) { this.enemy.setVelocityX(250); } 
-            else { this.enemy.setVelocityX(0); }
+                        // Check if blocking
+            this.isBlocking = (this.blockKey.isDown || this.cursors.down.isDown || this.btnBlockPressed);
+
+            if (this.isBlocking) {
+                this.player.setVelocityX(0); // Can't move while blocking
+                this.player.setTint(0x9b59b6); // Purple tint to show block
+            } else {
+                this.player.clearTint();
+                if (this.cursors.left.isDown || this.keyA.isDown || this.btnLeftPressed) { this.player.setVelocityX(-250); } 
+                else if (this.cursors.right.isDown || this.keyD.isDown || this.btnRightPressed) { this.player.setVelocityX(250); } 
+                else { this.player.setVelocityX(0); }
+            }
 
             if ((this.cursors.up.isDown || this.keyW.isDown || this.btnJumpPressed) && this.enemy.body.touching.down) {
                 this.enemy.setVelocityY(-600); this.btnJumpPressed = false;
@@ -636,6 +657,8 @@ class GameScene extends Phaser.Scene {
             let enemySpeed = 150; let attackChance = 0.02; let specialChance = 0.01;
             if (this.difficulty === 'Easy') { enemySpeed = 80; attackChance = 0.008; specialChance = 0.003; } 
             else if (this.difficulty === 'Hard') { enemySpeed = 250; attackChance = 0.05; specialChance = 0.03; }
+            
+            if (Math.random() < 0.1) { this.enemy.setTint(0x9b59b6); } // AI randomly blocks
 
             if (Math.abs(this.enemy.x - this.player.x) > 100) {
                 if (this.enemy.x > this.player.x) { this.enemy.setVelocityX(-enemySpeed); this.enemy.setFlipX(true); }
@@ -655,6 +678,7 @@ class GameScene extends Phaser.Scene {
     }
 
     doLocalAttack(type) {
+        if (this.isBlocking) return; // Can't attack while blocking
         if (this.playerAttackCooldown || this.isPaused) return;
         this.playerAttackCooldown = true;
         setTimeout(() => this.playerAttackCooldown = false, type === 'kick' ? 600 : 300);
@@ -667,24 +691,63 @@ class GameScene extends Phaser.Scene {
         this.executeAttack(attacker, defender, type);
     }
 
-    executeAttack(attacker, defender, type) {
+        executeAttack(attacker, defender, type) {
         let distance = Phaser.Math.Distance.Between(attacker.x, attacker.y, defender.x, defender.y);
         if (distance < (type === 'kick' ? 220 : 180)) {
-            if (defender === this.enemy) this.enemyHealth -= (type === 'kick' ? 15 : 10);
-            if (defender === this.player) this.playerHealth -= (type === 'kick' ? 15 : 10);
             
-            attacker.x += (attacker.x < defender.x ? 30 : -30);
-            if (type === 'kick') { defender.setTint(0xffaa00); this.cameras.main.shake(100, 0.005); }
-            else { defender.setTint(0xff0000); }
-            setTimeout(() => defender.clearTint(), 150);
+            // Determine if the defender is blocking
+            let isDefenderBlocking = false;
+            if (defender === this.player) {
+                isDefenderBlocking = this.isBlocking;
+            } else {
+                // If it's online, you could sync block states, but for now we assume AI doesn't block
+                // (Or if you want AI to block, you can add a random chance here)
+                isDefenderBlocking = false; 
+            }
 
+            // Calculate damage
+            let damage = (type === 'kick' ? 15 : 10);
+
+            if (isDefenderBlocking) {
+                damage = Math.floor(damage * 0.2); // 80% damage reduction
+                this.createHitSpark(defender.x, defender.y, true);
+                // Don't move the attacker back if blocked
+            } else {
+                this.createHitSpark(defender.x, defender.y, false);
+                // Pushback effect
+                attacker.x += (attacker.x < defender.x ? 30 : -30);
+                if (type === 'kick') { defender.setTint(0xffaa00); this.cameras.main.shake(100, 0.005); }
+                else { defender.setTint(0xff0000); }
+                setTimeout(() => { if(!this.isBlocking) defender.clearTint(); }, 150);
+            }
+            
+            // Apply damage
+            if (defender === this.enemy) this.enemyHealth -= damage;
+            if (defender === this.player) this.playerHealth -= damage;
+            
             if (this.gameMode === 'online' && conn) {
                 conn.send({ type: 'health', p1Health: this.playerHealth, p2Health: this.enemyHealth, attacker: isHost ? 'p1' : 'p2' });
             }
         }
     }
 
+    // --- NEW FUNCTION FOR HIT SPARKS ---
+    createHitSpark(x, y, isBlocked) {
+        let color = isBlocked ? 0x9b59b6 : 0xffaa00; // Purple for block, Orange for hit
+        let spark = this.add.circle(x, y, 15, color, 1);
+        
+        this.tweens.add({
+            targets: spark,
+            scale: isBlocked ? 1.5 : 3.5,
+            alpha: 0,
+            duration: 250,
+            ease: 'Quad.easeOut',
+            onComplete: () => spark.destroy()
+        });
+    }
+
     doLocalSpecial() {
+        if (this.isBlocking) return; // Can't attack while blocking
         if (this.isPaused) return;
         let attacker = isHost || this.gameMode === 'ai' ? this.player : this.enemy;
         let characterName = isHost || this.gameMode === 'ai' ? this.p1Name : this.p2Name;
