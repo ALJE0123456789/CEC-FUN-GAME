@@ -718,13 +718,14 @@ class GameScene extends Phaser.Scene {
             if (isDefenderBlocking) {
                 damage = Math.floor(damage * 0.2); // 80% damage reduction
                 this.createHitSpark(defender.x, defender.y, true);
+                vibrateDevice(20);
                 // Don't move the attacker back if blocked
             } else {
                 this.createHitSpark(defender.x, defender.y, false);
                 // Pushback effect
                 attacker.x += (attacker.x < defender.x ? 30 : -30);
-                if (type === 'kick') { defender.setTint(0xffaa00); this.cameras.main.shake(100, 0.005); }
-                else { defender.setTint(0xff0000); }
+                if (type === 'kick') { defender.setTint(0xffaa00); this.cameras.main.shake(100, 0.005); vibrateDevice(80); }
+                else { defender.setTint(0xff0000); vibrateDevice(40); }
                 setTimeout(() => { if(!this.isBlocking) defender.clearTint(); }, 150);
             }
             
@@ -770,6 +771,7 @@ class GameScene extends Phaser.Scene {
     }
 
         useSpecial(character, isPlayer) {
+        vibrateDevice([100, 50, 100]);
         let maxVariations = 3; // Make sure this matches the number in BootScene
         let randomIndex = Phaser.Math.Between(1, maxVariations);
         
