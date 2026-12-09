@@ -562,7 +562,7 @@ class CostumeSelectScene extends Phaser.Scene {
 
         // Lock UI Elements (created here, toggled in updateShopUI)
         this.lockIcon = this.add.text(724, 350, '🔒', { fontSize: '80px' }).setOrigin(0.5);
-        this.priceText = this.add.text(724, 430, '500 🪙', { fontSize: '28px', fill: '#f1c40f', fontStyle: 'bold', backgroundColor: '#000', padding: {x:10, y:5} }).setOrigin(0.5);
+        this.priceText = this.add.text(724, 430, '1500 🪙', { fontSize: '28px', fill: '#f1c40f', fontStyle: 'bold', backgroundColor: '#000', padding: {x:10, y:5} }).setOrigin(0.5);
 
         // Clicking Logic
         this.defaultSprite.on('pointerdown', () => {
@@ -584,8 +584,8 @@ class CostumeSelectScene extends Phaser.Scene {
                 this.newBox.setStrokeStyle(4, 0x3498db); this.defaultBox.setStrokeStyle(4, 0x555555);
             } else {
                 // Try to buy!
-                if (this.currentCoins >= 500) {
-                    let confirmBuy = window.confirm("Unlock Aadhil's new costume for 500 Coins?");
+                if (this.currentCoins >= 1500) {
+                    let confirmBuy = window.confirm("Unlock Aadhil's new costume for 1500 Coins?");
                     if (confirmBuy) {
                         this.buyCostume();
                     }
@@ -633,10 +633,10 @@ class CostumeSelectScene extends Phaser.Scene {
     buyCostume() {
         // Deduct coins in Firebase
         db.collection('users').doc(currentUser).update({
-            coins: firebase.firestore.FieldValue.increment(-500),
+            coins: firebase.firestore.FieldValue.increment(-1500),
             [`unlocked_${this.baseChar}_1`]: true
         }).then(() => {
-            this.currentCoins -= 500;
+            this.currentCoins -= 1500;
             this.isUnlocked = true;
             this.updateShopUI();
             
