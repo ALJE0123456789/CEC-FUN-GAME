@@ -38,10 +38,21 @@ function vibrateDevice(ms) {
 class BootScene extends Phaser.Scene {
     constructor() { super('BootScene'); }
 
-        preload() {
+            preload() {
         this.load.image('background', 'assets/background.png');
         const chars = ['aadhil', 'muthalib', 'adhya', 'shifana', 'abhinanda', 'aadhiljunise'];
         chars.forEach(c => this.load.image(c, `assets/${c}.png`));
+
+        // 👇 --- LOAD COSTUMES HERE --- 👇
+        this.load.image('aadhil_1', 'assets/aadhil_1.png');
+        
+        // Load placeholders for others (this will trigger the 404 loaderror to make purple boxes)
+        this.load.image('muthalib_1', 'assets/muthalib_1.png');
+        this.load.image('adhya_1', 'assets/adhya_1.png');
+        this.load.image('shifana_1', 'assets/shifana_1.png');
+        this.load.image('abhinanda_1', 'assets/abhinanda_1.png');
+        this.load.image('aadhiljunise_1', 'assets/aadhiljunise_1.png');
+        // 👆 --------------------------- 👆
 
         this.load.audio('bgm_menu', 'assets/bgm_menu.mp3'); 
         this.load.audio('bgm_fight', 'assets/bgm_fight.mp3'); 
@@ -50,13 +61,10 @@ class BootScene extends Phaser.Scene {
         this.load.audio('sfx_win', 'assets/sfx_win.mp3');
         this.load.audio('sfx_lose', 'assets/lose.mp3'); 
         
-        // Load the base power sound for everyone
         chars.forEach(c => this.load.audio(`${c}_power`, `assets/${c}_power.mp3`));
         
-        // ONLY load the variations that actually exist in your folder!
         this.load.audio('adhya_power_1', 'assets/adhya_power_1.mp3');
         this.load.audio('adhya_power_2', 'assets/adhya_power_2.mp3');
-        
         this.load.audio('muthalib_power_1', 'assets/muthalib_power_1.mp3');
         this.load.audio('muthalib_power_2', 'assets/muthalib_power_2.mp3');
         this.load.audio('muthalib_power_3', 'assets/muthalib_power_3.mp3');
@@ -134,7 +142,8 @@ class LoginScene extends Phaser.Scene {
             db.collection('users').doc(currentUser).set({
                 username: currentUser,
                 coins: firebase.firestore.FieldValue.increment(0), 
-                wins: firebase.firestore.FieldValue.increment(0)   
+                wins: firebase.firestore.FieldValue.increment(0),
+                unlocked_aadhil_1: false //   
             }, { merge: true }).then(() => {
                 this.scene.start('MainMenu');
             }).catch((err) => {
@@ -293,13 +302,22 @@ class CharSelectScene extends Phaser.Scene {
 
     init(data) {
         this.gameMode = data.mode || 'ai'; 
-        this.p1Char = null;
-        this.p2Char = null;
+        this.p1Char = data.p1Char || null;
+        this.p2Char = data.p2Char || null;
+        this.p1Texture = data.p1Texture || null;
+        this.p2Texture = data.p2Texture || null;
         this.matchStarted = false;
-        this.activePlayer = 1;
+        this.activePlayer = data.activePlayer || 1;
+
+        // If returning from Costume Scene, save the pending choice
+        this.pendingChar = data.pickedChar || null; 
+        this.pendingTexture = data.pickedTexture || null; 
     }
 
     create() {
+         // FORCE STOP FIGHT MUSIC WHEN ENTERING CHARACTER SELECT 
+        this.sound.stopByKey('bgm_fight'); 
+
         if (this.cache.audio.exists('bgm_menu')) {
             let menuMusic = this.sound.get('bgm_menu');
             if (menuMusic && !menuMusic.isPlaying) menuMusic.play();
@@ -314,11 +332,9 @@ class CharSelectScene extends Phaser.Scene {
             this.scene.start('MainMenu');
         });
 
-
- //  --- COIN DISPLAY CODE ---
-        this.currentCoins = 0; // Store it in the scene so we can use it later for buying!
+        // --- COIN DISPLAY ---
+        this.currentCoins = 0;
         this.coinText = this.add.text(920, 50, '🪙 Loading...', { fontSize: '20px', fill: '#f1c40f', fontStyle: 'bold', backgroundColor: '#333', padding: { x: 15, y: 10 } }).setOrigin(0.5);
-
         if (currentUser) {
             db.collection('users').doc(currentUser).get().then(doc => {
                 if (doc.exists) {
@@ -327,13 +343,8 @@ class CharSelectScene extends Phaser.Scene {
                 } else {
                     this.coinText.setText(`🪙 0 Coins`);
                 }
-            }).catch(err => {
-                console.error("Error fetching coins: ", err);
-                this.coinText.setText(`🪙 0 Coins`);
-            });
+            }).catch(err => this.coinText.setText(`🪙 0 Coins`));
         }
-        //  ----------------------------------------- 
-
 
         let modeText = this.gameMode === 'online' ? 'ONLINE PVP' : 'VS COMPUTER';
         this.add.text(512, 50, `SELECT FIGHTERS (${modeText})`, { fontSize: '40px', fill: '#fff', fontStyle: 'bold' }).setOrigin(0.5);
@@ -345,14 +356,44 @@ class CharSelectScene extends Phaser.Scene {
         this.sprites = []; 
         let startX = 512 - ((chars.length - 1) * 140) / 2; 
 
+       // TO TRACK EQUIPPED COSTUMES IN THE GRID 
+        if (!this.gridTextures) {
+            this.gridTextures = {
+                aadhil: 'aadhil', muthalib: 'muthalib', adhya: 'adhya',
+                shifana: 'shifana', abhinanda: 'abhinanda', aadhiljunise: 'aadhiljunise'
+            };
+        }
+        // If we just came back from the costume menu, update the grid
+        if (this.pendingChar && this.pendingTexture) {
+            this.gridTextures[this.pendingChar] = this.pendingTexture;
+        }
+        //  -------------------------------------------------- 
+
         chars.forEach((char, index) => {
             let x = startX + (index * 140);
             let y = 300;
-            let sprite = this.add.image(x, y, char).setScale(0.35); 
+             //  FIX THE SIZE HERE 
+            let sprite = this.add.image(x, y, this.gridTextures[char]);
+            
+            // Force all characters to be exactly 180 pixels tall in the menu
+            let targetMenuHeight = 180; 
+            sprite.setScale(targetMenuHeight / sprite.height);
+            //  ----------------- 
+            
             this.sprites.push({ name: char, sprite: sprite });
             
             sprite.setInteractive();
-            sprite.on('pointerdown', () => { this.handleSelection(char, sprite); });
+            sprite.on('pointerdown', () => { 
+                this.scene.start('CostumeSelectScene', {
+                    char: char, 
+                    mode: this.gameMode, 
+                    activePlayer: this.activePlayer, 
+                    p1Char: this.p1Char, 
+                    p2Char: this.p2Char,
+                    p1Texture: this.p1Texture,
+                    p2Texture: this.p2Texture
+                }); 
+            });
             
             let displayName = (char === 'aadhiljunise') ? 'AADHIL JUNISE' : char.toUpperCase();
             this.add.text(x, y + 120, displayName, { fontSize: '16px', fill: '#fff', fontStyle: 'bold' }).setOrigin(0.5);
@@ -362,59 +403,79 @@ class CharSelectScene extends Phaser.Scene {
 
         this.startBtn.setInteractive();
         this.startBtn.on('pointerdown', () => {
-            this.scene.start('DifficultyScene', { p1: this.p1Char, p2: this.p2Char });
+            // Pass the textures to the next scene!
+            this.scene.start('DifficultyScene', { p1: this.p1Char, p2: this.p2Char, p1Tex: this.p1Texture, p2Tex: this.p2Texture });
         });
+
+        // Handle returning from Costume Scene
+        if (this.pendingChar) {
+            this.time.delayedCall(100, () => {
+                this.handleSelection(this.pendingChar, this.pendingTexture);
+                this.pendingChar = null; 
+            });
+        }
 
         if (this.gameMode === 'online' && conn) {
             conn.on('data', (data) => {
                 if (data.type === 'pick') {
-                    if (data.role === 'p1') { this.p1Char = data.char; this.updateUI(); } 
-                    else if (data.role === 'p2') { this.p2Char = data.char; this.updateUI(); }
+                    if (data.role === 'p1') { this.p1Char = data.char; this.p1Texture = data.texture; this.updateUI(); } 
+                    else if (data.role === 'p2') { this.p2Char = data.char; this.p2Texture = data.texture; this.updateUI(); }
                     this.checkStartMatch();
                 }
                 if (data.type === 'start_match' && !isHost) {
-                    this.scene.start('GameScene', { p1: data.p1, p2: data.p2, mode: 'online' });
+                    this.scene.start('GameScene', { p1: data.p1, p2: data.p2, p1Tex: data.p1Tex, p2Tex: data.p2Tex, mode: 'online' });
                 }
             });
         }
     }
 
-    handleSelection(char, sprite) {
+    handleSelection(char, texture) {
         if (this.gameMode === 'online') {
             if (isHost) {
-                this.p1Char = char;
-                this.updateUI();
-                if (conn) conn.send({ type: 'pick', role: 'p1', char: char });
+                this.p1Char = char; this.p1Texture = texture; this.updateUI();
+                if (conn) conn.send({ type: 'pick', role: 'p1', char: char, texture: texture });
             } else {
                 if (char === this.p1Char) return; 
-                this.p2Char = char;
-                this.updateUI();
-                if (conn) conn.send({ type: 'pick', role: 'p2', char: char });
+                this.p2Char = char; this.p2Texture = texture; this.updateUI();
+                if (conn) conn.send({ type: 'pick', role: 'p2', char: char, texture: texture });
             }
             this.checkStartMatch();
         } else {
             if (this.activePlayer === 2 && char === this.p1Char) return; 
-            if (this.activePlayer === 1) { this.p1Char = char; this.activePlayer = 2; } 
-            else { this.p2Char = char; this.activePlayer = 1; }
+            if (this.activePlayer === 1) { this.p1Char = char; this.p1Texture = texture; this.activePlayer = 2; } 
+            else { this.p2Char = char; this.p2Texture = texture; this.activePlayer = 1; }
             this.updateUI();
             if (this.p1Char && this.p2Char) this.startBtn.setVisible(true);
         }
     }
 
-    updateUI() {
+        updateUI() {
+        // Clear tint on all grid sprites
         this.sprites.forEach(s => s.sprite.clearTint());
+        
         if (this.p1Char) {
             let p1Sprite = this.sprites.find(s => s.name === this.p1Char);
             if (p1Sprite) p1Sprite.sprite.setTint(0x3498db);
+            
             let dName = (this.p1Char === 'aadhiljunise') ? 'AADHIL JUNISE' : this.p1Char.toUpperCase();
-            this.p1Text.setText(`P1: ${dName}`);
+            // Check if they are using a costume (ends in _1)
+            let isAltCostume = this.p1Texture && this.p1Texture.includes('_1');
+            let costumeStr = isAltCostume ? ' (COSTUME)' : '';
+            
+            this.p1Text.setText(`P1: ${dName}${costumeStr}`);
             this.p1Text.setColor('#3498db');
         }
+        
         if (this.p2Char) {
             let p2Sprite = this.sprites.find(s => s.name === this.p2Char);
             if (p2Sprite) p2Sprite.sprite.setTint(0xe74c3c);
+            
             let dName = (this.p2Char === 'aadhiljunise') ? 'AADHIL JUNISE' : this.p2Char.toUpperCase();
-            this.p2Text.setText(`P2: ${dName}`);
+            // Check if they are using a costume (ends in _1)
+            let isAltCostume = this.p2Texture && this.p2Texture.includes('_1');
+            let costumeStr = isAltCostume ? ' (COSTUME)' : '';
+            
+            this.p2Text.setText(`P2: ${dName}${costumeStr}`);
             this.p2Text.setColor('#e74c3c');
         }
     }
@@ -423,10 +484,174 @@ class CharSelectScene extends Phaser.Scene {
         if (this.gameMode === 'online' && this.p1Char && this.p2Char && !this.matchStarted) {
             if (isHost) {
                 this.matchStarted = true;
-                if (conn) conn.send({ type: 'start_match', p1: this.p1Char, p2: this.p2Char });
-                this.scene.start('GameScene', { p1: this.p1Char, p2: this.p2Char, mode: 'online' });
+                if (conn) conn.send({ type: 'start_match', p1: this.p1Char, p2: this.p2Char, p1Tex: this.p1Texture, p2Tex: this.p2Texture });
+                this.scene.start('GameScene', { p1: this.p1Char, p2: this.p2Char, p1Tex: this.p1Texture, p2Tex: this.p2Texture, mode: 'online' });
             }
         }
+    }
+}
+
+// ==========================================
+// NEW SCENE: COSTUME SELECTION
+// ==========================================
+class CostumeSelectScene extends Phaser.Scene {
+    constructor() { super('CostumeSelectScene'); }
+
+    init(data) {
+        this.baseChar = data.char;
+        this.mode = data.mode;
+        this.activePlayer = data.activePlayer;
+        this.p1Char = data.p1Char;
+        this.p2Char = data.p2Char;
+        this.p1Texture = data.p1Texture; // Keep existing textures passed
+        this.p2Texture = data.p2Texture;
+        
+        this.selectedTexture = this.baseChar; 
+        this.isUnlocked = false;
+        this.currentCoins = 0;
+    }
+
+    create() {
+        this.add.image(512, 288, 'background').setDisplaySize(1024, 576);
+        this.add.rectangle(512, 288, 1024, 576, 0x000000, 0.8);
+
+        let displayName = (this.baseChar === 'aadhiljunise') ? 'AADHIL JUNISE' : this.baseChar.toUpperCase();
+        this.add.text(512, 80, `SELECT COSTUME FOR ${displayName}`, { fontSize: '40px', fill: '#f1c40f', fontStyle: 'bold' }).setOrigin(0.5);
+
+        // Fetch user data from Firebase
+        if (currentUser) {
+            db.collection('users').doc(currentUser).get().then(doc => {
+                if (doc.exists) {
+                    this.currentCoins = doc.data().coins || 0;
+                    this.isUnlocked = doc.data()[`unlocked_${this.baseChar}_1`] || false;
+                    this.updateShopUI();
+                }
+            });
+        }
+
+        // Back Button
+        let backBtn = this.add.text(100, 50, '⬅ BACK', { fontSize: '20px', fill: '#fff', backgroundColor: '#e74c3c', padding: { x: 15, y: 10 } }).setOrigin(0.5).setInteractive();
+        backBtn.on('pointerdown', () => {
+            this.scene.start('CharSelectScene', {
+                pickedChar: this.p1Char, pickedTexture: this.p1Texture, // Return previous choice
+                mode: this.mode, activePlayer: this.activePlayer, p1Char: this.p1Char, p2Char: this.p2Char,
+                p1Texture: this.p1Texture, p2Texture: this.p2Texture
+            });
+        });
+
+        // Default Costume Box
+        this.defaultBox = this.add.rectangle(300, 350, 300, 400, 0x222222, 0.5).setStrokeStyle(4, 0x3498db);
+        this.add.text(300, 160, 'DEFAULT', { fontSize: '24px', fill: '#fff', fontStyle: 'bold' }).setOrigin(0.5);
+        this.defaultSprite = this.add.image(300, 350, this.baseChar).setScale(0.4).setTint(0x3498db).setInteractive();
+        
+        // New Costume Box
+        this.newBox = this.add.rectangle(724, 350, 300, 400, 0x222222, 0.5).setStrokeStyle(4, 0x555555);
+        this.add.text(724, 160, 'NEW COSTUME', { fontSize: '24px', fill: '#fff', fontStyle: 'bold' }).setOrigin(0.5);
+        
+        // BOOST TEXT
+        if (this.baseChar === 'aadhil') {
+            this.add.text(724, 210, '⚡ BOOST: SHOCKWAVE SMASH!', { 
+                fontSize: '16px', fill: '#00ffff', fontStyle: 'bold', 
+                backgroundColor: '#000', padding: {x: 10, y: 5}, align: 'center', wordWrap: { width: 260 }
+            }).setOrigin(0.5).setDepth(10);
+        }
+        //  ------------------- 
+
+        let newTextureKey = this.baseChar + '_1';
+        this.newSprite = this.add.image(724, 350, newTextureKey).setScale(0.4).setInteractive();
+
+        // Lock UI Elements (created here, toggled in updateShopUI)
+        this.lockIcon = this.add.text(724, 350, '🔒', { fontSize: '80px' }).setOrigin(0.5);
+        this.priceText = this.add.text(724, 430, '500 🪙', { fontSize: '28px', fill: '#f1c40f', fontStyle: 'bold', backgroundColor: '#000', padding: {x:10, y:5} }).setOrigin(0.5);
+
+        // Clicking Logic
+        this.defaultSprite.on('pointerdown', () => {
+            this.selectedTexture = this.baseChar;
+            this.defaultSprite.setTint(0x3498db); this.newSprite.clearTint();
+            this.defaultBox.setStrokeStyle(4, 0x3498db); this.newBox.setStrokeStyle(4, 0x555555);
+        });
+
+        this.newSprite.on('pointerdown', () => {
+            if (this.baseChar !== 'aadhil') {
+                this.cameras.main.shake(100, 0.01); // Locked coming soon
+                return;
+            }
+
+            if (this.isUnlocked) {
+                // Already bought
+                this.selectedTexture = newTextureKey;
+                this.newSprite.setTint(0x3498db); this.defaultSprite.clearTint();
+                this.newBox.setStrokeStyle(4, 0x3498db); this.defaultBox.setStrokeStyle(4, 0x555555);
+            } else {
+                // Try to buy!
+                if (this.currentCoins >= 500) {
+                    let confirmBuy = window.confirm("Unlock Aadhil's new costume for 500 Coins?");
+                    if (confirmBuy) {
+                        this.buyCostume();
+                    }
+                } else {
+                    this.cameras.main.shake(200, 0.01);
+                    let errorText = this.add.text(512, 250, 'NOT ENOUGH COINS!', { fontSize: '32px', fill: '#e74c3c', fontStyle: 'bold' }).setOrigin(0.5).setDepth(100);
+                    this.time.delayedCall(1500, () => errorText.destroy());
+                }
+            }
+        });
+
+        // Confirm Button
+        let confirmBtn = this.add.text(512, 520, 'CONFIRM', { fontSize: '32px', fill: '#fff', backgroundColor: '#2ecc71', padding: { x: 30, y: 15 } }).setOrigin(0.5).setInteractive();
+        confirmBtn.on('pointerdown', () => {
+            this.scene.start('CharSelectScene', {
+                pickedChar: this.baseChar,
+                pickedTexture: this.selectedTexture,
+                mode: this.mode,
+                activePlayer: this.activePlayer,
+                p1Char: this.p1Char,
+                p2Char: this.p2Char,
+                p1Texture: this.p1Texture, 
+                p2Texture: this.p2Texture
+            });
+        });
+    }
+
+    updateShopUI() {
+        if (this.baseChar === 'aadhil' && this.isUnlocked) {
+            // Hide the lock and price
+            this.lockIcon.setVisible(false);
+            this.priceText.setVisible(false);
+            this.newSprite.clearTint();
+        } else if (this.baseChar !== 'aadhil') {
+            // Coming soon for others
+            this.newSprite.setTint(0x333333);
+            this.lockIcon.setVisible(false);
+            this.priceText.setText('COMING SOON').setColor('#e74c3c');
+        } else {
+            // Locked for Aadhil
+            this.newSprite.setTint(0x555555); // Darken the image
+        }
+    }
+
+    buyCostume() {
+        // Deduct coins in Firebase
+        db.collection('users').doc(currentUser).update({
+            coins: firebase.firestore.FieldValue.increment(-500),
+            [`unlocked_${this.baseChar}_1`]: true
+        }).then(() => {
+            this.currentCoins -= 500;
+            this.isUnlocked = true;
+            this.updateShopUI();
+            
+            // Flash success
+            let successText = this.add.text(512, 250, 'UNLOCKED!', { fontSize: '40px', fill: '#2ecc71', fontStyle: 'bold' }).setOrigin(0.5).setDepth(100);
+            this.time.delayedCall(1500, () => successText.destroy());
+            
+            // Auto-select the new costume
+            this.selectedTexture = this.baseChar + '_1';
+            this.newSprite.setTint(0x3498db); this.defaultSprite.clearTint();
+            this.newBox.setStrokeStyle(4, 0x3498db); this.defaultBox.setStrokeStyle(4, 0x555555);
+        }).catch(err => {
+            console.error("Purchase failed:", err);
+            alert("Purchase failed. Check console.");
+        });
     }
 }
 
@@ -439,14 +664,24 @@ class DifficultyScene extends Phaser.Scene {
     init(data) {
         this.p1Char = data.p1;
         this.p2Char = data.p2;
+        this.p1Tex = data.p1Tex; // 👈 Add this
+        this.p2Tex = data.p2Tex; // 👈 Add this
     }
 
     create() {
         this.add.image(512, 288, 'background').setDisplaySize(1024, 576);
         this.add.rectangle(512, 288, 1024, 576, 0x000000, 0.7);
         
-        let backBtn = this.add.text(150, 450, '⬅ BACK', { fontSize: '24px', fill: '#fff', backgroundColor: '#e74c3c', padding: { x: 20, y: 10 } }).setOrigin(0.5).setInteractive();
-        backBtn.on('pointerdown', () => { this.scene.start('CharSelectScene', { p1: this.p1Char, p2: this.p2Char, mode: 'ai' }); });
+                let backBtn = this.add.text(150, 450, '⬅ BACK', { fontSize: '24px', fill: '#fff', backgroundColor: '#e74c3c', padding: { x: 20, y: 10 } }).setOrigin(0.5).setInteractive();
+        backBtn.on('pointerdown', () => { 
+            this.scene.start('CharSelectScene', { 
+                p1Char: this.p1Char, 
+                p2Char: this.p2Char, 
+                p1Texture: this.p1Tex, // <-- Keep costume
+                p2Texture: this.p2Tex, // <-- Keep costume
+                mode: 'ai' 
+            }); 
+        });
 
         this.add.text(512, 150, 'SELECT DIFFICULTY', { fontSize: '50px', fill: '#fff', fontStyle: 'bold' }).setOrigin(0.5);
 
@@ -461,10 +696,10 @@ class DifficultyScene extends Phaser.Scene {
     }
 
     startGame(difficulty) {
-        this.scene.start('GameScene', { p1: this.p1Char, p2: this.p2Char, diff: difficulty, mode: 'ai' });
+        //  Pass the textures to GameScene 
+        this.scene.start('GameScene', { p1: this.p1Char, p2: this.p2Char, p1Tex: this.p1Tex, p2Tex: this.p2Tex, diff: difficulty, mode: 'ai' });
     }
 }
-
 // ==========================================
 // SCENE 5: LEADERBOARD (FIREBASE VERSION)
 // ==========================================
@@ -581,9 +816,14 @@ class LeaderboardScene extends Phaser.Scene {
 class GameScene extends Phaser.Scene {
     constructor() { super('GameScene'); }
 
-    init(data) {
+        init(data) {
         this.p1Name = data.p1 || 'aadhil'; 
         this.p2Name = data.p2 || 'muthalib';
+        
+       
+        this.p1Tex = data.p1Tex || this.p1Name; 
+        this.p2Tex = data.p2Tex || this.p2Name;
+
         this.difficulty = data.diff || 'Normal';
         this.gameMode = data.mode || 'ai'; 
         this.isPaused = false; 
@@ -594,6 +834,7 @@ class GameScene extends Phaser.Scene {
         if (menuMusic && menuMusic.isPlaying) menuMusic.stop();
 
         if (this.cache.audio.exists('bgm_fight')) {
+            this.sound.stopByKey('bgm_fight');
             this.fightMusic = this.sound.add('bgm_fight', { loop: true, volume: 0.4 });
             this.fightMusic.play();
         }
@@ -609,8 +850,25 @@ class GameScene extends Phaser.Scene {
         const ground = this.add.rectangle(512, 550, 1024, 50, 0x7f8c8d);
         this.physics.add.existing(ground, true); 
 
-        this.player = this.physics.add.sprite(250, 400, this.p1Name).setScale(0.4).setCollideWorldBounds(true);
-        this.enemy = this.physics.add.sprite(774, 400, this.p2Name).setScale(0.4).setFlipX(true).setCollideWorldBounds(true);
+        // 1. Create the sprites and set their Y position to the top of the ground (525)
+        this.player = this.physics.add.sprite(250, 525, this.p1Tex).setCollideWorldBounds(true);
+        this.enemy = this.physics.add.sprite(774, 525, this.p2Tex).setFlipX(true).setCollideWorldBounds(true);
+
+        // 2. Anchor them at their FEET (Bottom Center). 
+        // This fixes the sinking issue and makes jumping work perfectly!
+        this.player.setOrigin(0.5, 1);
+        this.enemy.setOrigin(0.5, 1);
+
+        // 3. Scale them to the exact same height (220 pixels)
+        const targetHeight = 220;
+        this.player.setScale(targetHeight / this.player.height);
+        this.enemy.setScale(targetHeight / this.enemy.height);
+
+        // 4. Let Phaser handle the hitbox naturally based on the origin. 
+        // We only shrink it slightly so their arms don't hit each other from across the screen.
+        this.player.body.setSize(this.player.width * 0.6, this.player.height * 0.95);
+        this.enemy.body.setSize(this.enemy.width * 0.6, this.enemy.height * 0.95);
+
         this.physics.add.collider(this.player, ground); this.physics.add.collider(this.enemy, ground);
 
         let p1Display = (this.p1Name === 'aadhiljunise') ? 'AADHIL JUNISE' : this.p1Name.toUpperCase();
@@ -725,7 +983,11 @@ class GameScene extends Phaser.Scene {
 
     leaveGame() {
         this.isGameOver = true;
-        if (this.fightMusic) this.fightMusic.stop();
+        
+        // 👇 BULLETPROOF WAY TO STOP AUDIO 👇
+        this.sound.stopByKey('bgm_fight'); 
+        if (this.fightMusic) this.fightMusic.stop(); // Stop the specific instance
+        
         this.sound.stopByKey('sfx_win'); 
         this.sound.stopByKey('sfx_lose');
 
@@ -933,8 +1195,21 @@ class GameScene extends Phaser.Scene {
             this.time.delayedCall(5000, () => { this.p1SpecialReady = true; this.p1SpecialText.setText('Special (F): READY'); });
         } else { this.p2SpecialReady = false; this.time.delayedCall(5000, () => { this.p2SpecialReady = true; }); }
 
-        switch (character) {
-            case 'aadhil': this.showFloatingText("ESP32 ZAP!", attackerSprite); this[targetHealth] -= 25; this.animateLightning(attackerSprite, targetSprite); break;
+                switch (character) {
+            case 'aadhil': 
+                // Check if the equipped texture is the new costume
+                let isNewCostume = (isPlayer && this.p1Tex === 'aadhil_1') || (!isPlayer && this.p2Tex === 'aadhil_1');
+                
+                if (isNewCostume) {
+                    this.showFloatingText("SHOCKWAVE SMASH!", attackerSprite); 
+                    this[targetHealth] -= 35; // 35 damage instead of 25!
+                    this.animateShockwave(attackerSprite, targetSprite); 
+                } else {
+                    this.showFloatingText("ESP32 ZAP!", attackerSprite); 
+                    this[targetHealth] -= 25; 
+                    this.animateLightning(attackerSprite, targetSprite); 
+                }
+                break;
             case 'adhya': this.showFloatingText("Zzz... Healed!", attackerSprite); if (isPlayer) this.playerHealth = Math.min(100, this.playerHealth + 30); else this.enemyHealth = Math.min(100, this.enemyHealth + 30); this.animateHeal(attackerSprite); break;
             case 'shifana': this.showFloatingText("FLASH BANG!", attackerSprite); this.animateFlash(targetSprite); break;
             case 'abhinanda': this.showFloatingText("TRASH TALK!", attackerSprite); this[targetHealth] -= 15; this.animateSoundWaves(attackerSprite); break;
@@ -950,6 +1225,38 @@ class GameScene extends Phaser.Scene {
     animateGoldShield(attacker) { attacker.setTint(0xffd700); let shield = this.add.circle(attacker.x, attacker.y, 60).setStrokeStyle(6, 0xffd700, 1); this.tweens.add({ targets: shield, scale: 1.3, alpha: 0.2, yoyo: true, repeat: 3, duration: 300, onComplete: () => { shield.destroy(); attacker.clearTint(); } }); }
     animateCodeRain(target) { target.setTint(0x00ff00); for(let i=0; i<6; i++) { let symbols = ['</>', '{}', 'AI', '0101', '&&']; let codeText = symbols[Phaser.Math.Between(0, symbols.length - 1)]; let codeSprite = this.add.text(target.x + Phaser.Math.Between(-60, 60), target.y - Phaser.Math.Between(50, 150), codeText, { fontSize: '28px', fill: '#00ff00', fontStyle: 'bold', stroke: '#000', strokeThickness: 2 }).setOrigin(0.5); this.tweens.add({ targets: codeSprite, y: codeSprite.y + 200, alpha: 0, duration: 800, delay: i * 100, onComplete: () => codeSprite.destroy() }); } let blast = this.add.circle(target.x, target.y, 30, 0x00ff00, 0.6); this.tweens.add({ targets: blast, scale: 4, alpha: 0, duration: 500, onComplete: () => blast.destroy() }); setTimeout(() => target.clearTint(), 600); }
     showFloatingText(text, sprite) { let txt = this.add.text(sprite.x, sprite.y - 100, text, { fontSize: '36px', fill: '#f1c40f', fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5); this.tweens.add({ targets: txt, y: sprite.y - 200, alpha: 0, duration: 1200, onComplete: () => txt.destroy() }); }
+        animateShockwave(attacker, target) {
+        // 1. Camera shake for impact
+        this.cameras.main.shake(250, 0.015);
+
+        // 2. Create the shockwave ring on the ground
+        let shockwave = this.add.circle(attacker.x, attacker.y + 50, 20, 0x00ffff, 0.8);
+        shockwave.setStrokeStyle(8, 0xffffff, 1);
+        shockwave.setDepth(10); // Make sure it draws over the ground
+
+        // 3. Animate it expanding massively
+        this.tweens.add({
+            targets: shockwave,
+            scale: 15,
+            alpha: 0,
+            duration: 600,
+            ease: 'Cubic.easeOut',
+            onComplete: () => shockwave.destroy()
+        });
+
+        // 4. Add some flying debris particles
+        for(let i=0; i<5; i++) {
+            let debris = this.add.circle(attacker.x, attacker.y + 40, Phaser.Math.Between(5, 10), 0x3498db);
+            this.tweens.add({
+                targets: debris,
+                x: attacker.x + Phaser.Math.Between(-150, 150),
+                y: attacker.y - Phaser.Math.Between(20, 100),
+                alpha: 0,
+                duration: 500,
+                onComplete: () => debris.destroy()
+            });
+        }
+    }
 
         endGame(winner) {
         this.isGameOver = true; 
@@ -1096,13 +1403,23 @@ class GameScene extends Phaser.Scene {
         
         let replayBtn = this.add.text(512, 400, 'REPLAY', { fontSize: '32px', fill: '#fff', backgroundColor: '#2ecc71', padding: { x: 20, y: 10 } }).setOrigin(0.5).setInteractive();
         replayBtn.on('pointerdown', () => { 
-            this.sound.stopByKey('sfx_win'); this.sound.stopByKey('sfx_lose');
+            this.sound.stopByKey('sfx_win'); this.sound.stopByKey('sfx_lose'); this.sound.stopByKey('bgm_fight');
             this.scene.restart({ p1: this.p1Name, p2: this.p2Name, diff: this.difficulty, mode: this.gameMode }); 
-        });
-        
+            this.scene.restart({ 
+                p1: this.p1Name, 
+                p2: this.p2Name, 
+                p1Tex: this.p1Tex, // <-- Passes the new costume
+                p2Tex: this.p2Tex, // <-- Passes the new costume
+                diff: this.difficulty, 
+                mode: this.gameMode 
+            });
+        });       
         let exitBtn = this.add.text(512, 480, 'CHANGE CHARACTERS', { fontSize: '24px', fill: '#fff', backgroundColor: '#e74c3c', padding: { x: 15, y: 10 } }).setOrigin(0.5).setInteractive();
         exitBtn.on('pointerdown', () => { 
-            this.sound.stopByKey('sfx_win'); this.sound.stopByKey('sfx_lose');
+            this.sound.stopByKey('sfx_win'); 
+            this.sound.stopByKey('sfx_lose');
+            this.sound.stopByKey('bgm_fight'); // 👈 ADD THIS LINE
+            
             if (this.cache.audio.exists('bgm_menu')) {
                 let menuMusic = this.sound.get('bgm_menu');
                 if (!menuMusic) menuMusic = this.sound.add('bgm_menu', { loop: true, volume: 0.5 });
@@ -1138,7 +1455,7 @@ const config = {
         default: 'arcade',
         arcade: { gravity: { y: 1000 }, debug: false }
     },
-    scene: [BootScene, LoginScene, MainMenu, LobbyScene, CharSelectScene, DifficultyScene, LeaderboardScene, GameScene]  
+    scene: [BootScene, LoginScene, MainMenu, LobbyScene, CharSelectScene, CostumeSelectScene, DifficultyScene, LeaderboardScene, GameScene]  
 };
 
 const game = new Phaser.Game(config);
