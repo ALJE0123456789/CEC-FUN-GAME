@@ -23,6 +23,13 @@ let peer = null;
 let conn = null;
 let isHost = false;
 let roomCode = "";
+//==========================================
+// VIBRATION FUNCTION
+function vibrateDevice(ms) {
+    if (navigator.vibrate) {
+        navigator.vibrate(ms);
+    }
+}
 
 // ==========================================
 // SCENE 0: BOOT
