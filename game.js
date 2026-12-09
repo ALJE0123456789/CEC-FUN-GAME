@@ -19,6 +19,7 @@ const db = firebase.firestore();
 // ==========================================
 // GLOBAL NETWORK VARIABLES
 // ==========================================
+let currentUser = null;
 let peer = null;
 let conn = null;
 let isHost = false;
@@ -37,7 +38,7 @@ function vibrateDevice(ms) {
 class BootScene extends Phaser.Scene {
     constructor() { super('BootScene'); }
 
-    preload() {
+        preload() {
         this.load.image('background', 'assets/background.png');
         const chars = ['aadhil', 'muthalib', 'adhya', 'shifana', 'abhinanda', 'aadhiljunise'];
         chars.forEach(c => this.load.image(c, `assets/${c}.png`));
@@ -49,19 +50,18 @@ class BootScene extends Phaser.Scene {
         this.load.audio('sfx_win', 'assets/sfx_win.mp3');
         this.load.audio('sfx_lose', 'assets/lose.mp3'); 
         
-                // Load the original power sound
+        // Load the base power sound for everyone
         chars.forEach(c => this.load.audio(`${c}_power`, `assets/${c}_power.mp3`));
         
-        // Load up to 3 variations for each character (change 3 if you have more)
-        const maxVariations = 3; 
-        chars.forEach(c => {
-            for (let i = 1; i <= maxVariations; i++) {
-                this.load.audio(`${c}_power_${i}`, `assets/${c}_power_${i}.mp3`);
-            }
-        });
-
-                this.load.on('loaderror', (file) => {
-            // Only generate a placeholder texture if the missing file is an image
+        // ONLY load the variations that actually exist in your folder!
+        this.load.audio('adhya_power_1', 'assets/adhya_power_1.mp3');
+        this.load.audio('adhya_power_2', 'assets/adhya_power_2.mp3');
+        
+        this.load.audio('muthalib_power_1', 'assets/muthalib_power_1.mp3');
+        this.load.audio('muthalib_power_2', 'assets/muthalib_power_2.mp3');
+        this.load.audio('muthalib_power_3', 'assets/muthalib_power_3.mp3');
+        
+        this.load.on('loaderror', (file) => {
             if (file.type === 'image') { 
                 const g = this.make.graphics({x:0, y:0, add:false});
                 g.fillStyle(0x4f46e5, 1); g.fillRect(0, 0, 100, 200);
@@ -70,9 +70,82 @@ class BootScene extends Phaser.Scene {
             }
         });
     }
-    create() { this.scene.start('MainMenu'); }
+    
+        create() { 
+        let savedName = null;
+        try {
+            savedName = localStorage.getItem('fightKaro_username');
+        } catch(e) {
+            console.log("Could not read localStorage");
+        }
+
+        if (savedName) {
+            currentUser = savedName;
+            this.scene.start('MainMenu');
+        } else {
+            this.scene.start('LoginScene');
+        }
+    }
 }
 
+// ==========================================
+// NEW SCENE: USER LOGIN
+// ==========================================
+class LoginScene extends Phaser.Scene {
+    constructor() { super('LoginScene'); }
+
+    create() {
+        this.add.image(512, 288, 'background').setDisplaySize(1024, 576);
+        this.add.rectangle(512, 288, 1024, 576, 0x000000, 0.85);
+
+        this.add.text(512, 150, 'ENTER YOUR FIGHTER NAME', { fontSize: '40px', fill: '#f1c40f', fontStyle: 'bold' }).setOrigin(0.5);
+
+        // Create the input box
+        this.inputField = this.add.dom(512, 280).createFromHTML(`
+            <input type="text" id="username" placeholder="Type your name..." maxlength="12" style="
+                font-size: 24px; padding: 10px; width: 300px; text-align: center; 
+                border-radius: 10px; border: 3px solid #3498db; outline: none;
+            ">
+        `);
+
+        let playBtn = this.add.text(512, 400, 'CONTINUE', { fontSize: '32px', fill: '#fff', backgroundColor: '#2ecc71', padding: { x: 40, y: 15 } }).setOrigin(0.5).setInteractive();
+        
+        playBtn.on('pointerdown', () => {
+            let inputElement = document.getElementById('username');
+            let enteredName = inputElement ? inputElement.value.trim().toUpperCase() : ""; // Force uppercase for DB consistency
+            
+            if (enteredName.length < 2) {
+                enteredName = "GUEST_" + Math.floor(Math.random() * 1000); 
+            }
+            
+            currentUser = enteredName;
+            
+            // 1. Save to Local Storage safely
+            try {
+                localStorage.setItem('fightKaro_username', enteredName);
+            } catch(e) {
+                console.warn("Browser blocked localStorage.");
+            }
+
+            // 2. Destroy the HTML input box so it doesn't leak to the next screen!
+            this.inputField.destroy();
+
+            // 3. Send to Firebase
+            db.collection('users').doc(currentUser).set({
+                username: currentUser,
+                coins: firebase.firestore.FieldValue.increment(0), 
+                wins: firebase.firestore.FieldValue.increment(0)   
+            }, { merge: true }).then(() => {
+                this.scene.start('MainMenu');
+            }).catch((err) => {
+                console.error("Firebase error: ", err);
+                // This alert will tell you EXACTLY if your firebase rules are blocking you
+                alert("Could not save to Firebase. Check your Firestore Rules! Playing offline for now.");
+                this.scene.start('MainMenu'); 
+            });
+        });
+    }
+}
 // ==========================================
 // SCENE 1: MAIN MENU
 // ==========================================
@@ -88,6 +161,25 @@ class MainMenu extends Phaser.Scene {
 
         this.add.image(512, 288, 'background').setDisplaySize(1024, 576);
         this.add.rectangle(512, 288, 1024, 576, 0x000000, 0.7); 
+
+               // --- DISPLAY USER INFO IMMEDIATELY ---
+        this.add.text(50, 50, `👤 ${currentUser || 'Guest'}`, { fontSize: '20px', fill: '#fff', fontStyle: 'bold' });
+        let coinText = this.add.text(50, 80, `🪙 0 Coins`, { fontSize: '20px', fill: '#f1c40f', fontStyle: 'bold' });
+
+        // --- FETCH REAL COINS FROM FIREBASE ---
+        if (currentUser) {
+            db.collection('users').doc(currentUser).get().then(doc => {
+                if (doc.exists) {
+                    let coins = doc.data().coins || 0;
+                    coinText.setText(`🪙 ${coins} Coins`);
+                } else {
+                    console.log("User document not found in database.");
+                }
+            }).catch(err => {
+                console.error("Failed to fetch coins: ", err);
+            });
+        }
+        
         
         this.add.text(512, 80, 'FIGHT KARO', { fontSize: '70px', fill: '#f1c40f', fontStyle: 'bold' }).setOrigin(0.5);
         this.add.text(512, 140, 'COLLEGE EDITION', { fontSize: '30px', fill: '#ecf0f1' }).setOrigin(0.5);
@@ -98,6 +190,14 @@ class MainMenu extends Phaser.Scene {
         muteBtn.on('pointerdown', () => {
             this.sound.mute = !this.sound.mute;
             muteBtn.setText(this.sound.mute ? '🔇 Muted' : '🔊 Sound ON');
+        });
+
+        // LOGOUT BUTTON (For testing)
+        let logoutBtn = this.add.text(900, 100, '🚪 LOGOUT', { fontSize: '16px', fill: '#fff', backgroundColor: '#e74c3c', padding: { x: 10, y: 5 } }).setOrigin(0.5).setInteractive();
+        logoutBtn.on('pointerdown', () => {
+            try { localStorage.removeItem('fightKaro_username'); } catch(e) {}
+            currentUser = null;
+            this.scene.start('BootScene'); // Restart game to trigger login
         });
 
         // PLAY WITH COMPUTER BUTTON
@@ -213,6 +313,27 @@ class CharSelectScene extends Phaser.Scene {
             if (conn) { conn.close(); peer.destroy(); conn = null; peer = null; }
             this.scene.start('MainMenu');
         });
+
+
+ //  --- COIN DISPLAY CODE ---
+        this.currentCoins = 0; // Store it in the scene so we can use it later for buying!
+        this.coinText = this.add.text(920, 50, '🪙 Loading...', { fontSize: '20px', fill: '#f1c40f', fontStyle: 'bold', backgroundColor: '#333', padding: { x: 15, y: 10 } }).setOrigin(0.5);
+
+        if (currentUser) {
+            db.collection('users').doc(currentUser).get().then(doc => {
+                if (doc.exists) {
+                    this.currentCoins = doc.data().coins || 0;
+                    this.coinText.setText(`🪙 ${this.currentCoins} Coins`);
+                } else {
+                    this.coinText.setText(`🪙 0 Coins`);
+                }
+            }).catch(err => {
+                console.error("Error fetching coins: ", err);
+                this.coinText.setText(`🪙 0 Coins`);
+            });
+        }
+        //  ----------------------------------------- 
+
 
         let modeText = this.gameMode === 'online' ? 'ONLINE PVP' : 'VS COMPUTER';
         this.add.text(512, 50, `SELECT FIGHTERS (${modeText})`, { fontSize: '40px', fill: '#fff', fontStyle: 'bold' }).setOrigin(0.5);
@@ -359,8 +480,10 @@ class LeaderboardScene extends Phaser.Scene {
         let backBtn = this.add.text(100, 50, '⬅ BACK', { fontSize: '20px', fill: '#fff', backgroundColor: '#e74c3c', padding: { x: 15, y: 10 } }).setOrigin(0.5).setInteractive();
         backBtn.on('pointerdown', () => { this.scene.start('MainMenu'); });
 
-        this.onlineTab = this.add.text(380, 130, '🌐 ONLINE PVP', { fontSize: '24px', fill: '#fff', backgroundColor: '#3498db', padding: { x: 20, y: 10 } }).setOrigin(0.5).setInteractive();
-        this.aiTab = this.add.text(644, 130, '🤖 VS COMPUTER', { fontSize: '24px', fill: '#fff', backgroundColor: '#7f8c8d', padding: { x: 20, y: 10 } }).setOrigin(0.5).setInteractive();
+        this.onlineTab = this.add.text(300, 130, '🌐 ONLINE PVP', { fontSize: '20px', fill: '#fff', backgroundColor: '#3498db', padding: { x: 15, y: 10 } }).setOrigin(0.5).setInteractive();
+        this.aiTab = this.add.text(512, 130, '🤖 VS COMPUTER', { fontSize: '20px', fill: '#fff', backgroundColor: '#7f8c8d', padding: { x: 15, y: 10 } }).setOrigin(0.5).setInteractive();
+        this.userTab = this.add.text(724, 130, '👤 TOP PLAYERS', { fontSize: '20px', fill: '#fff', backgroundColor: '#f39c12', padding: { x: 15, y: 10 } }).setOrigin(0.5).setInteractive();
+
 
         this.tableContainer = this.add.container(0, 0);
         this.loadingText = this.add.text(512, 288, 'Fetching Champions...', { fontSize: '24px', fill: '#fff' }).setOrigin(0.5);
@@ -369,25 +492,30 @@ class LeaderboardScene extends Phaser.Scene {
         
         this.onlineTab.on('pointerdown', () => { this.updateTabStyles('online'); this.drawTable('online'); });
         this.aiTab.on('pointerdown', () => { this.updateTabStyles('ai'); this.drawTable('ai'); });
+        this.userTab.on('pointerdown', () => { this.updateTabStyles('users'); this.drawTable('users'); });
     }
 
-    updateTabStyles(mode) {
-        if (mode === 'online') {
-            this.onlineTab.setStyle({ backgroundColor: '#3498db' });
-            this.aiTab.setStyle({ backgroundColor: '#7f8c8d' });
-        } else {
-            this.onlineTab.setStyle({ backgroundColor: '#7f8c8d' });
-            this.aiTab.setStyle({ backgroundColor: '#e67e22' });
-        }
+        updateTabStyles(mode) {
+        this.onlineTab.setStyle({ backgroundColor: '#7f8c8d' });
+        this.aiTab.setStyle({ backgroundColor: '#7f8c8d' });
+        this.userTab.setStyle({ backgroundColor: '#7f8c8d' });
+
+        if (mode === 'online') this.onlineTab.setStyle({ backgroundColor: '#3498db' });
+        else if (mode === 'ai') this.aiTab.setStyle({ backgroundColor: '#e67e22' });
+        else if (mode === 'users') this.userTab.setStyle({ backgroundColor: '#f39c12' });
     }
 
-    drawTable(mode) {
+        drawTable(mode) {
         this.tableContainer.removeAll(true);
         
-        let collectionName = (mode === 'online') ? 'leaderboard_online' : 'leaderboard_ai';
+        let collectionName = '';
+        if (mode === 'online') collectionName = 'leaderboard_online';
+        else if (mode === 'ai') collectionName = 'leaderboard_ai';
+        else if (mode === 'users') collectionName = 'users'; // Read from the users collection!
+
         if (this.loadingText.active) this.loadingText.setText('Fetching Champions...');
 
-        // FETCH FROM FIRESTORE
+        // For 'users', sort by wins. For characters, sort by wins.
         db.collection(collectionName).orderBy("wins", "desc").limit(10).get()
             .then((querySnapshot) => {
                 if (this.loadingText.active) this.loadingText.destroy();
@@ -395,18 +523,26 @@ class LeaderboardScene extends Phaser.Scene {
 
                 let players = [];
                 querySnapshot.forEach((doc) => {
-                    players.push({ name: doc.id, wins: doc.data().wins });
+                    let data = doc.data();
+                    // For character leaderboard, doc.id is the char name. For users, doc.id is the username.
+                    players.push({ name: doc.id, wins: data.wins || 0 });
                 });
 
+                // Filter out users with 0 wins (optional)
+                if (mode === 'users') {
+                    players = players.filter(p => p.wins > 0);
+                }
+
                 if (players.length === 0) {
-                    let emptyText = this.add.text(512, 300, `No ${mode === 'online' ? 'Online' : 'AI'} fights recorded yet!`, { fontSize: '24px', fill: '#bdc3c7' }).setOrigin(0.5);
+                    let emptyText = this.add.text(512, 300, `No ${mode === 'users' ? 'Player' : mode.toUpperCase()} fights recorded yet!`, { fontSize: '24px', fill: '#bdc3c7' }).setOrigin(0.5);
                     this.tableContainer.add(emptyText);
                     return;
                 }
 
-                let tableBg = this.add.rectangle(512, 360, 800, 380, 0x222222, 0.8).setStrokeStyle(4, mode === 'online' ? 0x3498db : 0xe67e22);
+                let tableColor = mode === 'online' ? 0x3498db : (mode === 'ai' ? 0xe67e22 : 0xf39c12);
+                let tableBg = this.add.rectangle(512, 360, 800, 380, 0x222222, 0.8).setStrokeStyle(4, tableColor);
                 let headerRank = this.add.text(200, 190, 'RANK', { fontSize: '22px', fill: '#f1c40f', fontStyle: 'bold' });
-                let headerName = this.add.text(400, 190, 'FIGHTER', { fontSize: '22px', fill: '#f1c40f', fontStyle: 'bold' });
+                let headerName = this.add.text(400, 190, mode === 'users' ? 'PLAYER NAME' : 'FIGHTER', { fontSize: '22px', fill: '#f1c40f', fontStyle: 'bold' });
                 let headerWins = this.add.text(750, 190, 'WINS', { fontSize: '22px', fill: '#f1c40f', fontStyle: 'bold' }).setOrigin(1, 0);
                 this.tableContainer.add([tableBg, headerRank, headerName, headerWins]);
 
@@ -418,7 +554,7 @@ class LeaderboardScene extends Phaser.Scene {
                     else if (index === 1) { color = '#bdc3c7'; rankIcon = '🥈'; }
                     else if (index === 2) { color = '#cd7f32'; rankIcon = '🥉'; }
 
-                    let displayName = (player.name === 'aadhiljunise') ? 'AADHIL JUNISE' : player.name.toUpperCase();
+                    let displayName = player.name.toUpperCase();
                     
                     if (index % 2 === 0) {
                         let rowBg = this.add.rectangle(512, yPos, 760, 40, 0xffffff, 0.05).setOrigin(0.5);
@@ -815,23 +951,48 @@ class GameScene extends Phaser.Scene {
     animateCodeRain(target) { target.setTint(0x00ff00); for(let i=0; i<6; i++) { let symbols = ['</>', '{}', 'AI', '0101', '&&']; let codeText = symbols[Phaser.Math.Between(0, symbols.length - 1)]; let codeSprite = this.add.text(target.x + Phaser.Math.Between(-60, 60), target.y - Phaser.Math.Between(50, 150), codeText, { fontSize: '28px', fill: '#00ff00', fontStyle: 'bold', stroke: '#000', strokeThickness: 2 }).setOrigin(0.5); this.tweens.add({ targets: codeSprite, y: codeSprite.y + 200, alpha: 0, duration: 800, delay: i * 100, onComplete: () => codeSprite.destroy() }); } let blast = this.add.circle(target.x, target.y, 30, 0x00ff00, 0.6); this.tweens.add({ targets: blast, scale: 4, alpha: 0, duration: 500, onComplete: () => blast.destroy() }); setTimeout(() => target.clearTint(), 600); }
     showFloatingText(text, sprite) { let txt = this.add.text(sprite.x, sprite.y - 100, text, { fontSize: '36px', fill: '#f1c40f', fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5); this.tweens.add({ targets: txt, y: sprite.y - 200, alpha: 0, duration: 1200, onComplete: () => txt.destroy() }); }
 
-      endGame(winner) {
+        endGame(winner) {
         this.isGameOver = true; 
         this.player.setVelocityX(0); this.enemy.setVelocityX(0);
         if (this.syncTimer) this.syncTimer.remove(); 
         
         // ==========================================
-        // SAVE WIN TO FIREBASE
+        // SAVE COINS AND WINS TO FIREBASE
         // ==========================================
         let winnerName = (winner === 'PLAYER') ? this.p1Name : this.p2Name;
         let modeKey = (this.gameMode === 'online') ? 'online' : 'ai';
-        let collectionName = (modeKey === 'online') ? 'leaderboard_online' : 'leaderboard_ai';
+        let characterCollection = (modeKey === 'online') ? 'leaderboard_online' : 'leaderboard_ai';
         
-        db.collection(collectionName).doc(winnerName).set({
+        // 1. Update Character Stats (Your existing code)
+        db.collection(characterCollection).doc(winnerName).set({
             wins: firebase.firestore.FieldValue.increment(1)
-        }, { merge: true })
-        .then(() => { console.log(`✅ ${winnerName}'s win saved!`); })
+        }, { merge: true });
+
+        // 2. Update USER Stats (Coins & Player Leaderboard)
+        let coinsEarned = 0;
+        let updatePlayerWin = false;
+
+        if (winner === 'PLAYER') {
+            coinsEarned = (this.gameMode === 'online') ? 100 : 50; // 100 for PvP, 50 for AI
+            updatePlayerWin = true;
+        } else {
+            coinsEarned = 10; // 10 consolation coins for losing
+            updatePlayerWin = false;
+        }
+
+        let userRef = db.collection('users').doc(currentUser);
+        let updateData = {
+            coins: firebase.firestore.FieldValue.increment(coinsEarned)
+        };
+        if (updatePlayerWin) {
+            updateData.wins = firebase.firestore.FieldValue.increment(1);
+        }
+
+        userRef.set(updateData, { merge: true })
+        .then(() => { console.log(`✅ ${currentUser} earned ${coinsEarned} coins!`); })
         .catch((error) => { console.error("❌ Error: ", error); });
+
+        // ... (Keep the rest of your endGame code: stopping music, text, etc.)
 
         try { if (this.fightMusic) this.fightMusic.stop(); } catch (e) {}
         try {
@@ -961,6 +1122,11 @@ const config = {
     width: 1024,
     height: 576,
     parent: 'game-container',
+    // 👇 ADD THIS BLOCK 👇
+    dom: {
+        createContainer: true
+    },
+    // 👆 ----------------- 👆
     scale: {
         mode: Phaser.Scale.FIT,
         autoCenter: Phaser.Scale.CENTER_BOTH
@@ -972,7 +1138,7 @@ const config = {
         default: 'arcade',
         arcade: { gravity: { y: 1000 }, debug: false }
     },
-    scene: [BootScene, MainMenu, LobbyScene, CharSelectScene, DifficultyScene, LeaderboardScene, GameScene] 
+    scene: [BootScene, LoginScene, MainMenu, LobbyScene, CharSelectScene, DifficultyScene, LeaderboardScene, GameScene]  
 };
 
 const game = new Phaser.Game(config);
