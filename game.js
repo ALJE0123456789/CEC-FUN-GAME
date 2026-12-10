@@ -494,6 +494,7 @@ class CharSelectScene extends Phaser.Scene {
 // ==========================================
 // NEW SCENE: COSTUME SELECTION
 // ==========================================
+
 class CostumeSelectScene extends Phaser.Scene {
     constructor() { super('CostumeSelectScene'); }
 
@@ -503,7 +504,7 @@ class CostumeSelectScene extends Phaser.Scene {
         this.activePlayer = data.activePlayer;
         this.p1Char = data.p1Char;
         this.p2Char = data.p2Char;
-        this.p1Texture = data.p1Texture; // Keep existing textures passed
+        this.p1Texture = data.p1Texture;
         this.p2Texture = data.p2Texture;
         
         this.selectedTexture = this.baseChar; 
@@ -533,7 +534,7 @@ class CostumeSelectScene extends Phaser.Scene {
         let backBtn = this.add.text(100, 50, '⬅ BACK', { fontSize: '20px', fill: '#fff', backgroundColor: '#e74c3c', padding: { x: 15, y: 10 } }).setOrigin(0.5).setInteractive();
         backBtn.on('pointerdown', () => {
             this.scene.start('CharSelectScene', {
-                pickedChar: this.p1Char, pickedTexture: this.p1Texture, // Return previous choice
+                pickedChar: this.p1Char, pickedTexture: this.p1Texture,
                 mode: this.mode, activePlayer: this.activePlayer, p1Char: this.p1Char, p2Char: this.p2Char,
                 p1Texture: this.p1Texture, p2Texture: this.p2Texture
             });
@@ -542,25 +543,38 @@ class CostumeSelectScene extends Phaser.Scene {
         // Default Costume Box
         this.defaultBox = this.add.rectangle(300, 350, 300, 400, 0x222222, 0.5).setStrokeStyle(4, 0x3498db);
         this.add.text(300, 160, 'DEFAULT', { fontSize: '24px', fill: '#fff', fontStyle: 'bold' }).setOrigin(0.5);
-        this.defaultSprite = this.add.image(300, 350, this.baseChar).setScale(0.4).setTint(0x3498db).setInteractive();
+        this.defaultSprite = this.add.image(300, 350, this.baseChar).setTint(0x3498db).setInteractive();
+        // Calculate a scale that fits within 240px Width and 280px Height
+        let scaleDefault = Math.min(240 / this.defaultSprite.width, 280 / this.defaultSprite.height);
+        this.defaultSprite.setScale(scaleDefault);
         
         // New Costume Box
         this.newBox = this.add.rectangle(724, 350, 300, 400, 0x222222, 0.5).setStrokeStyle(4, 0x555555);
-        this.add.text(724, 160, 'NEW COSTUME', { fontSize: '24px', fill: '#fff', fontStyle: 'bold' }).setOrigin(0.5);
+        this.add.text(724, 160, 'PREMIUM COSTUME', { fontSize: '24px', fill: '#f1c40f', fontStyle: 'bold' }).setOrigin(0.5);
         
-        // BOOST TEXT
-        if (this.baseChar === 'aadhil') {
-            this.add.text(724, 210, '⚡ BOOST: SHOCKWAVE SMASH!', { 
-                fontSize: '16px', fill: '#00ffff', fontStyle: 'bold', 
-                backgroundColor: '#000', padding: {x: 10, y: 5}, align: 'center', wordWrap: { width: 260 }
-            }).setOrigin(0.5).setDepth(10);
-        }
-        //  ------------------- 
+        // 👇 CUSTOM BOOST TEXT FOR EACH CHARACTER 👇
+        let boostTexts = {
+            'aadhil': '⚡ BOOST: SHOCKWAVE SMASH!',
+            'muthalib': '🛡️ BOOST: GHOST PROTOCOL!',
+            'adhya': '🌸 BOOST: DREAMY RESTORATION!',
+            'shifana': '📸 BOOST: LIGHTNING FLASH!',
+            'abhinanda': '📢 BOOST: TOXIC OVERLOAD!',
+            'aadhiljunise': '💻 BOOST: FATAL ERROR!'
+        };
 
+        this.add.text(724, 210, boostTexts[this.baseChar], { 
+            fontSize: '16px', fill: '#00ffff', fontStyle: 'bold', 
+            backgroundColor: '#000', padding: {x: 10, y: 5}, align: 'center', wordWrap: { width: 260 }
+        }).setOrigin(0.5).setDepth(10); 
+        
+        // --- NEW SPRITE ---
         let newTextureKey = this.baseChar + '_1';
-        this.newSprite = this.add.image(724, 350, newTextureKey).setScale(0.4).setInteractive();
+        this.newSprite = this.add.image(724, 350, newTextureKey).setInteractive();
+        // Calculate a scale that fits within 240px Width and 280px Height
+        let scaleNew = Math.min(240 / this.newSprite.width, 280 / this.newSprite.height);
+        this.newSprite.setScale(scaleNew);
 
-        // Lock UI Elements (created here, toggled in updateShopUI)
+        // Lock UI Elements
         this.lockIcon = this.add.text(724, 350, '🔒', { fontSize: '80px' }).setOrigin(0.5);
         this.priceText = this.add.text(724, 430, '1500 🪙', { fontSize: '28px', fill: '#f1c40f', fontStyle: 'bold', backgroundColor: '#000', padding: {x:10, y:5} }).setOrigin(0.5);
 
@@ -572,23 +586,14 @@ class CostumeSelectScene extends Phaser.Scene {
         });
 
         this.newSprite.on('pointerdown', () => {
-            if (this.baseChar !== 'aadhil') {
-                this.cameras.main.shake(100, 0.01); // Locked coming soon
-                return;
-            }
-
             if (this.isUnlocked) {
-                // Already bought
                 this.selectedTexture = newTextureKey;
                 this.newSprite.setTint(0x3498db); this.defaultSprite.clearTint();
                 this.newBox.setStrokeStyle(4, 0x3498db); this.defaultBox.setStrokeStyle(4, 0x555555);
             } else {
-                // Try to buy!
                 if (this.currentCoins >= 1500) {
-                    let confirmBuy = window.confirm("Unlock Aadhil's new costume for 1500 Coins?");
-                    if (confirmBuy) {
-                        this.buyCostume();
-                    }
+                    let confirmBuy = window.confirm("Unlock this Premium Costume for 1500 Coins?");
+                    if (confirmBuy) this.buyCostume();
                 } else {
                     this.cameras.main.shake(200, 0.01);
                     let errorText = this.add.text(512, 250, 'NOT ENOUGH COINS!', { fontSize: '32px', fill: '#e74c3c', fontStyle: 'bold' }).setOrigin(0.5).setDepth(100);
@@ -601,37 +606,24 @@ class CostumeSelectScene extends Phaser.Scene {
         let confirmBtn = this.add.text(512, 520, 'CONFIRM', { fontSize: '32px', fill: '#fff', backgroundColor: '#2ecc71', padding: { x: 30, y: 15 } }).setOrigin(0.5).setInteractive();
         confirmBtn.on('pointerdown', () => {
             this.scene.start('CharSelectScene', {
-                pickedChar: this.baseChar,
-                pickedTexture: this.selectedTexture,
-                mode: this.mode,
-                activePlayer: this.activePlayer,
-                p1Char: this.p1Char,
-                p2Char: this.p2Char,
-                p1Texture: this.p1Texture, 
-                p2Texture: this.p2Texture
+                pickedChar: this.baseChar, pickedTexture: this.selectedTexture, mode: this.mode,
+                activePlayer: this.activePlayer, p1Char: this.p1Char, p2Char: this.p2Char,
+                p1Texture: this.p1Texture, p2Texture: this.p2Texture
             });
         });
     }
 
     updateShopUI() {
-        if (this.baseChar === 'aadhil' && this.isUnlocked) {
-            // Hide the lock and price
+        if (this.isUnlocked) {
             this.lockIcon.setVisible(false);
             this.priceText.setVisible(false);
             this.newSprite.clearTint();
-        } else if (this.baseChar !== 'aadhil') {
-            // Coming soon for others
-            this.newSprite.setTint(0x333333);
-            this.lockIcon.setVisible(false);
-            this.priceText.setText('COMING SOON').setColor('#e74c3c');
         } else {
-            // Locked for Aadhil
-            this.newSprite.setTint(0x555555); // Darken the image
+            this.newSprite.setTint(0x555555); 
         }
     }
 
     buyCostume() {
-        // Deduct coins in Firebase
         db.collection('users').doc(currentUser).update({
             coins: firebase.firestore.FieldValue.increment(-1500),
             [`unlocked_${this.baseChar}_1`]: true
@@ -640,11 +632,9 @@ class CostumeSelectScene extends Phaser.Scene {
             this.isUnlocked = true;
             this.updateShopUI();
             
-            // Flash success
             let successText = this.add.text(512, 250, 'UNLOCKED!', { fontSize: '40px', fill: '#2ecc71', fontStyle: 'bold' }).setOrigin(0.5).setDepth(100);
             this.time.delayedCall(1500, () => successText.destroy());
             
-            // Auto-select the new costume
             this.selectedTexture = this.baseChar + '_1';
             this.newSprite.setTint(0x3498db); this.defaultSprite.clearTint();
             this.newBox.setStrokeStyle(4, 0x3498db); this.defaultBox.setStrokeStyle(4, 0x555555);
@@ -830,6 +820,10 @@ class GameScene extends Phaser.Scene {
     }
 
     create() {
+
+        this.p1Stunned = false;
+        this.p2Stunned = false;
+
         let menuMusic = this.sound.get('bgm_menu');
         if (menuMusic && menuMusic.isPlaying) menuMusic.stop();
 
@@ -1016,7 +1010,9 @@ class GameScene extends Phaser.Scene {
         if (this.gameMode === 'ai' || (this.gameMode === 'online' && isHost)) {
                         // Check if blocking
             this.isBlocking = (this.blockKey.isDown || this.cursors.down.isDown || this.btnBlockPressed);
-
+            if (this.p1Stunned) {
+                this.player.setVelocityX(0);
+            } else {
             if (this.isBlocking) {
                 this.player.setVelocityX(0); // Can't move while blocking
                 this.player.setTint(0x9b59b6); // Purple tint to show block
@@ -1035,10 +1031,14 @@ class GameScene extends Phaser.Scene {
             if (Phaser.Input.Keyboard.JustDown(this.kickKey)) this.doLocalAttack('kick');
             if (Phaser.Input.Keyboard.JustDown(this.specialKey)) this.doLocalSpecial();
         } 
+    }
         else if (this.gameMode === 'online' && !isHost) {
                         // Check if blocking
             this.isBlocking = (this.blockKey.isDown || this.cursors.down.isDown || this.btnBlockPressed);
 
+             if (this.p2Stunned) { // Note: P2 uses p2Stunned
+                this.player.setVelocityX(0);
+            } else {
             if (this.isBlocking) {
                 this.player.setVelocityX(0); // Can't move while blocking
                 this.player.setTint(0x9b59b6); // Purple tint to show block
@@ -1057,8 +1057,11 @@ class GameScene extends Phaser.Scene {
             if (Phaser.Input.Keyboard.JustDown(this.kickKey)) this.doLocalAttack('kick');
             if (Phaser.Input.Keyboard.JustDown(this.specialKey)) this.doLocalSpecial();
         }
-
+    }
         if (this.gameMode === 'ai') {
+            if (this.p2Stunned) {
+                this.enemy.setVelocityX(0);
+            } else {
             let enemySpeed = 150; let attackChance = 0.02; let specialChance = 0.01;
             if (this.difficulty === 'Easy') { enemySpeed = 80; attackChance = 0.008; specialChance = 0.003; } 
             else if (this.difficulty === 'Hard') { enemySpeed = 250; attackChance = 0.05; specialChance = 0.03; }
@@ -1081,6 +1084,7 @@ class GameScene extends Phaser.Scene {
         if (this.enemyHealth <= 0 && !this.isGameOver) this.endGame('PLAYER');
         if (this.playerHealth <= 0 && !this.isGameOver) this.endGame('ENEMY');
     }
+}
 
     doLocalAttack(type) {
         if (this.isBlocking) return; // Can't attack while blocking
@@ -1168,23 +1172,12 @@ class GameScene extends Phaser.Scene {
         }
     }
 
-        useSpecial(character, isPlayer) {
-        vibrateDevice([100, 50, 100]);
-        let maxVariations = 3; // Make sure this matches the number in BootScene
+            useSpecial(character, isPlayer) {
+        let maxVariations = 3; 
         let randomIndex = Phaser.Math.Between(1, maxVariations);
-        
-        // 1. Try to play the random variation first
         let powerSfxKey = `${character}_power_${randomIndex}`;
-        
-        // 2. If that random variation doesn't exist (e.g., you only saved 2 files), fall back to the original
-        if (!this.cache.audio.exists(powerSfxKey)) {
-            powerSfxKey = `${character}_power`;
-        }
-
-        // 3. Play the sound!
-        if (!this.sound.mute && this.cache.audio.exists(powerSfxKey)) {
-            this.sound.play(powerSfxKey, { volume: 0.8 });
-        }
+        if (!this.cache.audio.exists(powerSfxKey)) powerSfxKey = `${character}_power`;
+        if (!this.sound.mute && this.cache.audio.exists(powerSfxKey)) this.sound.play(powerSfxKey, { volume: 0.8 });
 
         let targetHealth = isPlayer ? 'enemyHealth' : 'playerHealth';
         let targetSprite = isPlayer ? this.enemy : this.player;
@@ -1193,16 +1186,31 @@ class GameScene extends Phaser.Scene {
         if (isPlayer) {
             this.p1SpecialReady = false; this.p1SpecialText.setText('Special: COOLDOWN...');
             this.time.delayedCall(5000, () => { this.p1SpecialReady = true; this.p1SpecialText.setText('Special (F): READY'); });
-        } else { this.p2SpecialReady = false; this.time.delayedCall(5000, () => { this.p2SpecialReady = true; }); }
+        } else { 
+            this.p2SpecialReady = false; 
+            this.time.delayedCall(5000, () => { this.p2SpecialReady = true; }); 
+        }
 
-                switch (character) {
+        // 👇 CHECK IF PREMIUM COSTUME IS EQUIPPED 👇
+        let isPremium = (isPlayer && this.p1Tex === `${character}_1`) || (!isPlayer && this.p2Tex === `${character}_1`);
+
+        // Helper to apply stun
+        let applyStun = (isTargetP1) => {
+            if (isTargetP1) {
+                this.p1Stunned = true;
+                this.time.delayedCall(1500, () => this.p1Stunned = false);
+            } else {
+                this.p2Stunned = true;
+                this.time.delayedCall(1500, () => this.p2Stunned = false);
+            }
+        };
+        let isTargetP1 = (targetSprite === this.player);
+
+        switch (character) {
             case 'aadhil': 
-                // Check if the equipped texture is the new costume
-                let isNewCostume = (isPlayer && this.p1Tex === 'aadhil_1') || (!isPlayer && this.p2Tex === 'aadhil_1');
-                
-                if (isNewCostume) {
+                if (isPremium) {
                     this.showFloatingText("SHOCKWAVE SMASH!", attackerSprite); 
-                    this[targetHealth] -= 35; // 35 damage instead of 25!
+                    this[targetHealth] -= 35; 
                     this.animateShockwave(attackerSprite, targetSprite); 
                 } else {
                     this.showFloatingText("ESP32 ZAP!", attackerSprite); 
@@ -1210,12 +1218,133 @@ class GameScene extends Phaser.Scene {
                     this.animateLightning(attackerSprite, targetSprite); 
                 }
                 break;
-            case 'adhya': this.showFloatingText("Zzz... Healed!", attackerSprite); if (isPlayer) this.playerHealth = Math.min(100, this.playerHealth + 30); else this.enemyHealth = Math.min(100, this.enemyHealth + 30); this.animateHeal(attackerSprite); break;
-            case 'shifana': this.showFloatingText("FLASH BANG!", attackerSprite); this.animateFlash(targetSprite); break;
-            case 'abhinanda': this.showFloatingText("TRASH TALK!", attackerSprite); this[targetHealth] -= 15; this.animateSoundWaves(attackerSprite); break;
-            case 'muthalib': this.showFloatingText("INVINCIBLE!", attackerSprite); if (isPlayer) this.playerHealth += 15; this.animateGoldShield(attackerSprite); break;
-            case 'aadhiljunise': this.showFloatingText("SYSTEM OVERRIDE!", attackerSprite); this[targetHealth] -= 30; if (isPlayer) this.playerHealth = Math.min(100, this.playerHealth + 20); else this.enemyHealth = Math.min(100, this.enemyHealth + 20); this.animateCodeRain(targetSprite); break;
+
+            case 'muthalib': 
+                if (isPremium) {
+                    this.showFloatingText("GHOST PROTOCOL!", attackerSprite); 
+                    if (isPlayer) this.playerHealth = Math.min(100, this.playerHealth + 40); 
+                    else this.enemyHealth = Math.min(100, this.enemyHealth + 40); 
+                    this.animateGhostShield(attackerSprite); 
+                } else {
+                    this.showFloatingText("INVINCIBLE!", attackerSprite); 
+                    if (isPlayer) this.playerHealth += 15; 
+                    this.animateGoldShield(attackerSprite); 
+                }
+                break;
+
+            case 'adhya': 
+                if (isPremium) {
+                    this.showFloatingText("DREAMY RESTORATION!", attackerSprite); 
+                    if (isPlayer) this.playerHealth = Math.min(100, this.playerHealth + 40); 
+                    else this.enemyHealth = Math.min(100, this.enemyHealth + 40); 
+                    this.animateDreamyHeal(attackerSprite); 
+                    applyStun(isTargetP1); // Stuns the opponent!
+                } else {
+                    this.showFloatingText("Zzz... Healed!", attackerSprite); 
+                    if (isPlayer) this.playerHealth = Math.min(100, this.playerHealth + 30); 
+                    else this.enemyHealth = Math.min(100, this.enemyHealth + 30); 
+                    this.animateHeal(attackerSprite); 
+                }
+                break;
+
+            case 'shifana': 
+                if (isPremium) {
+                    this.showFloatingText("LIGHTNING FLASH!", attackerSprite); 
+                    this[targetHealth] -= 20; // Now does damage!
+                    this.animateCameraLightning(targetSprite); 
+                } else {
+                    this.showFloatingText("FLASH BANG!", attackerSprite); 
+                    this.animateFlash(targetSprite); 
+                }
+                break;
+
+            case 'abhinanda': 
+                if (isPremium) {
+                    this.showFloatingText("TOXIC OVERLOAD!", attackerSprite); 
+                    this[targetHealth] -= 25; 
+                    this.animateToxicOverload(attackerSprite, targetSprite); 
+                    applyStun(isTargetP1); // Stuns the opponent!
+                } else {
+                    this.showFloatingText("TRASH TALK!", attackerSprite); 
+                    this[targetHealth] -= 15; 
+                    this.animateSoundWaves(attackerSprite); 
+                }
+                break;
+
+            case 'aadhiljunise': 
+                if (isPremium) {
+                    this.showFloatingText("FATAL ERROR!", attackerSprite); 
+                    this[targetHealth] -= 45; // Huge Damage
+                    this.animateFatalError(targetSprite); 
+                } else {
+                    this.showFloatingText("SYSTEM OVERRIDE!", attackerSprite); 
+                    this[targetHealth] -= 30; 
+                    if (isPlayer) this.playerHealth = Math.min(100, this.playerHealth + 20); 
+                    else this.enemyHealth = Math.min(100, this.enemyHealth + 20); 
+                    this.animateCodeRain(targetSprite); 
+                }
+                break;
         }
+    }
+        animateGhostShield(attacker) {
+        attacker.setTint(0xff0000); // Red tint
+        attacker.setAlpha(0.5); // Turns semi-transparent (ghost!)
+        let shield = this.add.circle(attacker.x, attacker.y, 60).setStrokeStyle(8, 0xff0000, 1);
+        this.tweens.add({ 
+            targets: shield, scale: 1.5, alpha: 0, yoyo: true, repeat: 2, duration: 300, 
+            onComplete: () => { shield.destroy(); attacker.clearTint(); attacker.setAlpha(1); } 
+        });
+    }
+
+    animateDreamyHeal(target) {
+        target.setTint(0xffb6c1); // Pink tint
+        for(let i=0; i<8; i++) {
+            let star = this.add.text(target.x + Phaser.Math.Between(-50, 50), target.y, "✨", { fontSize: '30px' }).setOrigin(0.5);
+            this.tweens.add({ targets: star, y: target.y - Phaser.Math.Between(50, 150), alpha: 0, duration: 800, delay: i * 100, onComplete: () => star.destroy() });
+        }
+        let healCircle = this.add.circle(target.x, target.y, 50, 0xffb6c1, 0.5);
+        this.tweens.add({ targets: healCircle, scale: 3, alpha: 0, duration: 600, onComplete: () => healCircle.destroy() });
+        setTimeout(() => target.clearTint(), 800);
+    }
+
+    animateCameraLightning(target) {
+        this.cameras.main.flash(300, 255, 255, 255); // Blinding flash
+        this.cameras.main.shake(200, 0.01);
+        let lightning = this.add.graphics();
+        lightning.lineStyle(10, 0x00ffff, 1);
+        lightning.beginPath();
+        lightning.moveTo(target.x, 0);
+        lightning.lineTo(target.x - 40, target.y - 100);
+        lightning.lineTo(target.x + 40, target.y - 50);
+        lightning.lineTo(target.x, target.y);
+        lightning.strokePath();
+        this.tweens.add({ targets: lightning, alpha: 0, duration: 400, onComplete: () => lightning.destroy() });
+    }
+
+    animateToxicOverload(attacker, target) {
+        for(let i=0; i<4; i++) {
+            let wave = this.add.circle(attacker.x, attacker.y, 20).setStrokeStyle(6, 0xff00ff, 1);
+            this.tweens.add({ targets: wave, scale: 8, alpha: 0, duration: 600, delay: i * 100, ease: 'Sine.easeOut', onComplete: () => wave.destroy() });
+        }
+        target.setTint(0xff00ff);
+        let symbols = ['?!', '💢', '💬'];
+        for(let i=0; i<3; i++) {
+            let txt = this.add.text(target.x + Phaser.Math.Between(-40, 40), target.y - 50, symbols[Phaser.Math.Between(0, 2)], { fontSize: '40px' }).setOrigin(0.5);
+            this.tweens.add({ targets: txt, y: target.y - 150, alpha: 0, duration: 800, onComplete: () => txt.destroy() });
+        }
+        setTimeout(() => target.clearTint(), 1000);
+    }
+
+    animateFatalError(target) {
+        this.cameras.main.shake(300, 0.02);
+        target.setTint(0x00ff00);
+        for(let i=0; i<10; i++) {
+            let glitch = this.add.text(target.x + Phaser.Math.Between(-80, 80), target.y + Phaser.Math.Between(-80, 80), "ERROR", { fontSize: '20px', fill: '#00ff00', fontFamily: 'monospace' }).setOrigin(0.5);
+            this.tweens.add({ targets: glitch, y: glitch.y - 100, alpha: 0, duration: 500, onComplete: () => glitch.destroy() });
+        }
+        let blast = this.add.circle(target.x, target.y, 40, 0x00ffff, 0.8);
+        this.tweens.add({ targets: blast, scale: 6, alpha: 0, duration: 600, onComplete: () => blast.destroy() });
+        setTimeout(() => target.clearTint(), 800);
     }
 
     animateLightning(attacker, target) { let lightning = this.add.graphics(); lightning.lineStyle(6, 0x00ffff, 1); lightning.beginPath(); lightning.moveTo(attacker.x, attacker.y - 50); let midX = (attacker.x + target.x) / 2; let midY = (attacker.y + target.y) / 2 - 100; lightning.lineTo(midX, midY + 50); lightning.lineTo(midX + 30, midY); lightning.lineTo(target.x, target.y - 50); lightning.strokePath(); this.tweens.add({ targets: lightning, alpha: 0, duration: 400, onComplete: () => lightning.destroy() }); }
