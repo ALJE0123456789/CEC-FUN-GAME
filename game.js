@@ -513,6 +513,19 @@ class CostumeSelectScene extends Phaser.Scene {
     }
 
     create() {
+        // 👇 THE MASTER CONFIGURATION DICTIONARY 👇
+        const costumeData = {
+            'aadhil':       { name: 'MOONLIGHT',          price: 1500, boost: '⚡ BOOST: SHOCKWAVE SMASH!' },
+            'muthalib':     { name: 'INVISIBLE PRO MAX',  price: 1200, boost: '🛡️ BOOST: GHOST PROTOCOL!' },
+            'adhya':        { name: 'SLEEPING BEAUTY',    price: 2000, boost: '🌸 BOOST: DREAMY RESTORATION!' },
+            'shifana':      { name: 'CAPTURE QUEEN',      price: 1000, boost: '📸 BOOST: LIGHTNING FLASH!' },
+            'abhinanda':    { name: 'ULTRA TALKER',       price: 1800, boost: '📢 BOOST: TOXIC OVERLOAD!' },
+            'aadhiljunise': { name: '404 ERROR',          price: 2500, boost: '💻 BOOST: FATAL ERROR!' }
+        };
+
+        let charData = costumeData[this.baseChar];
+        this.costumePrice = charData.price; // Store price for the buy function
+
         this.add.image(512, 288, 'background').setDisplaySize(1024, 576);
         this.add.rectangle(512, 288, 1024, 576, 0x000000, 0.8);
 
@@ -544,39 +557,29 @@ class CostumeSelectScene extends Phaser.Scene {
         this.defaultBox = this.add.rectangle(300, 350, 300, 400, 0x222222, 0.5).setStrokeStyle(4, 0x3498db);
         this.add.text(300, 160, 'DEFAULT', { fontSize: '24px', fill: '#fff', fontStyle: 'bold' }).setOrigin(0.5);
         this.defaultSprite = this.add.image(300, 350, this.baseChar).setTint(0x3498db).setInteractive();
-        // Calculate a scale that fits within 240px Width and 280px Height
         let scaleDefault = Math.min(240 / this.defaultSprite.width, 280 / this.defaultSprite.height);
         this.defaultSprite.setScale(scaleDefault);
         
         // New Costume Box
         this.newBox = this.add.rectangle(724, 350, 300, 400, 0x222222, 0.5).setStrokeStyle(4, 0x555555);
-        this.add.text(724, 160, 'PREMIUM COSTUME', { fontSize: '24px', fill: '#f1c40f', fontStyle: 'bold' }).setOrigin(0.5);
+        // 👇 DYNAMIC NAME HERE 👇
+        this.add.text(724, 160, charData.name, { fontSize: '24px', fill: '#f1c40f', fontStyle: 'bold' }).setOrigin(0.5);
         
-        // 👇 CUSTOM BOOST TEXT FOR EACH CHARACTER 👇
-        let boostTexts = {
-            'aadhil': '⚡ BOOST: SHOCKWAVE SMASH!',
-            'muthalib': '🛡️ BOOST: GHOST PROTOCOL!',
-            'adhya': '🌸 BOOST: DREAMY RESTORATION!',
-            'shifana': '📸 BOOST: LIGHTNING FLASH!',
-            'abhinanda': '📢 BOOST: TOXIC OVERLOAD!',
-            'aadhiljunise': '💻 BOOST: FATAL ERROR!'
-        };
-
-        this.add.text(724, 210, boostTexts[this.baseChar], { 
+        // 👇 DYNAMIC BOOST TEXT HERE 👇
+        this.add.text(724, 210, charData.boost, { 
             fontSize: '16px', fill: '#00ffff', fontStyle: 'bold', 
             backgroundColor: '#000', padding: {x: 10, y: 5}, align: 'center', wordWrap: { width: 260 }
         }).setOrigin(0.5).setDepth(10); 
         
-        // --- NEW SPRITE ---
         let newTextureKey = this.baseChar + '_1';
         this.newSprite = this.add.image(724, 350, newTextureKey).setInteractive();
-        // Calculate a scale that fits within 240px Width and 280px Height
         let scaleNew = Math.min(240 / this.newSprite.width, 280 / this.newSprite.height);
         this.newSprite.setScale(scaleNew);
 
         // Lock UI Elements
-        this.lockIcon = this.add.text(724, 350, '🔒', { fontSize: '80px' }).setOrigin(0.5);
-        this.priceText = this.add.text(724, 430, '1500 🪙', { fontSize: '28px', fill: '#f1c40f', fontStyle: 'bold', backgroundColor: '#000', padding: {x:10, y:5} }).setOrigin(0.5);
+        this.lockIcon = this.add.text(724, 350, '🔒', { fontSize: '80px' }).setOrigin(0.5).setDepth(10);
+        // 👇 DYNAMIC PRICE HERE 👇
+        this.priceText = this.add.text(724, 430, `${this.costumePrice} 🪙`, { fontSize: '28px', fill: '#f1c40f', fontStyle: 'bold', backgroundColor: '#000', padding: {x:10, y:5} }).setOrigin(0.5).setDepth(10);
 
         // Clicking Logic
         this.defaultSprite.on('pointerdown', () => {
@@ -589,10 +592,10 @@ class CostumeSelectScene extends Phaser.Scene {
             if (this.isUnlocked) {
                 this.selectedTexture = newTextureKey;
                 this.newSprite.setTint(0x3498db); this.defaultSprite.clearTint();
-                this.newBox.setStrokeStyle(4, 0x3498db); this.defaultBox.setStrokeStyle(4, 0x555555);
+                this.newBox.setStrokeStyle(4, 0x3498db); this.defaultBox.setStrokeStyle(4, 0x3498db);
             } else {
-                if (this.currentCoins >= 1500) {
-                    let confirmBuy = window.confirm("Unlock this Premium Costume for 1500 Coins?");
+                if (this.currentCoins >= this.costumePrice) {
+                    let confirmBuy = window.confirm(`Unlock ${charData.name} for ${this.costumePrice} Coins?`);
                     if (confirmBuy) this.buyCostume();
                 } else {
                     this.cameras.main.shake(200, 0.01);
@@ -625,10 +628,10 @@ class CostumeSelectScene extends Phaser.Scene {
 
     buyCostume() {
         db.collection('users').doc(currentUser).update({
-            coins: firebase.firestore.FieldValue.increment(-1500),
+            coins: firebase.firestore.FieldValue.increment(-this.costumePrice), // 👈 DYNAMIC PRICE
             [`unlocked_${this.baseChar}_1`]: true
         }).then(() => {
-            this.currentCoins -= 1500;
+            this.currentCoins -= this.costumePrice;
             this.isUnlocked = true;
             this.updateShopUI();
             
